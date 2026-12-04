@@ -32,8 +32,8 @@ const roleItems = [
 ]
 
 /**
- * Arktype schema with arkregex-backed patterns for form-level validation.
- * Standard Schema compliant — consumed directly by TanStack Form validators.
+ * Arktype schema with arkregex-backed patterns for form-level validation. Standard Schema compliant
+ * — consumed directly by TanStack Form validators.
  */
 const formSchema = type({
   name: 'string >= 1',
@@ -61,7 +61,9 @@ export function FormExample() {
       onSubmit: formSchema,
     },
     onSubmit: ({ value }) => {
-      toast.success('Form submitted successfully', {
+      toast.add({
+        type: 'success',
+        title: 'Form submitted successfully',
         description: `Welcome, ${value.name}! Your role is ${value.role}.`,
       })
     },

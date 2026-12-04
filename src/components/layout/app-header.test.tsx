@@ -10,22 +10,19 @@ import { expect, test } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
 import { SidebarProvider } from '#/components/ui/sidebar'
-import { ReactI18nextProvider } from '#/lib/i18next'
 
 import { AppHeader } from './app-header'
 
 /**
- * Creates a minimal test router that avoids the TanStack Start SSR shell
- * (`shellComponent` with `HeadContent`/`Scripts`) which hangs in browser tests.
+ * Creates a minimal test router that avoids the TanStack Start SSR shell (`shellComponent` with
+ * `HeadContent`/`Scripts`) which hangs in browser tests.
  */
 async function createTestRouterForPath(initialPath: string) {
   const rootRoute = createRootRoute({
     component: () => (
-      <ReactI18nextProvider>
-        <SidebarProvider>
-          <AppHeader />
-        </SidebarProvider>
-      </ReactI18nextProvider>
+      <SidebarProvider>
+        <AppHeader />
+      </SidebarProvider>
     ),
   })
 

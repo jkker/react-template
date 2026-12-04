@@ -1,8 +1,8 @@
 ## Non-Negotiable
 
 - Be extremely concise; sacrifice grammar for brevity.
-- Refer to skills, tools, cli `--help`, and codebase documentation before taking action. Avoid assumptions.
-- Verify your work with `vpx @playwright/cli`, vitest browser tests after making changes.
+- Refer to agent skills, context7, cli `--help`, and codebase documentation before taking action. Avoid assumptions.
+- Verify your work with e.g., `playwright-cli`, vitest browser tests after making changes as often as practical.
 
 ## File Structure
 
@@ -14,25 +14,34 @@
 
 ## Standards
 
-- React 19 & Compiler — Functional components only, no `React.FC`. Named imports for hooks. React Compiler handles memoization; no manual `useMemo`/`useCallback`/`React.memo`. NEVER derive state in `useEffect`; compute during render.
+- React 19 & Compiler — Functional components only, no `React.FC`. Named imports for hooks. React Compiler handles memoization — no manual `useMemo`/`useCallback`/`React.memo`. Never derive state in `useEffect`; compute during render.
+
 - Routing — TanStack Router, file-based in `src/routes/`. Use `createFileRoute`, `<Link>`, type-safe params, route loaders.
+
 - Data Fetching — TanStack Query (`useQuery`/`useMutation`). Never fetch in `useEffect`.
+
 - State — Zustand-X stores with strict interfaces. Refer to zustand-x SKILL for patterns. Avoid React context for global state.
+
 - Styling — Tailwind CSS 4, utility classes in JSX. `cn()` for conditional classes, `cva` for variants, Lucide icons.
+
 - Forms — TanStack Form + Arktype validation.
+
 - Imports — Node subpath imports (`#/*` → `./src/*`). Use `#/components/ui/button`, `#/lib/utils`, etc. No tsconfig `paths` or Vite `resolve.alias`. Configured solely in `package.json` `imports` field.
+
 - TypeScript — Strict mode, no `any`/`as unknown`/`@ts-ignore`. Use inference, `??`, `?.`, `.toSorted()`, `.toSpliced()`. Arktype for runtime schemas. No barrel files. Generics for reusable functions.
+
 - Testing — Import from `vite-plus/test`. Use `vitest-browser-react` + browser locators for component tests. `toMatchInlineSnapshot()` for snapshots. Write tests for all new features and bug fixes. Run `vp test` before committing.
-- Comments — Adopt TSDoc format. Explain _why_ and _how_, not _what_. Use `@remarks`, `@example`, `@see`. Never restate types.
+
+- TSDoc — Explain _why_ and _how_, not _what_. Use `@remarks`, `@example`, `@see`. Never restate types. Oxfmt formats JSDoc; write `@example` code unfenced (fences break idempotency).
+
 - Security — No secrets in code. Env vars for sensitive data. Validate user input with Arktype.
 
 ## Tools
 
-- Query docs via `vpx ctx7` before implementing unfamiliar APIs.
-  - `vpx ctx7 library <name> <query>`: Searches the Context7 index by library name and returns matching libraries with their IDs.
-  - `vpx ctx7 docs <libraryId> <query>`: Retrieves documentation for a library using a Context7-compatible library ID (`/tanstack/router`, `/tanstack/query`, `/tanstack/form`, `/websites/ui_shadcn`, `/arktypeio/arktype`).
-- Run `vpx shadcn@canary` (shadcn skill) to add/manage UI components. Config in `components.json` (style: `base-nova`). Uses `#/` subpath import aliases.
-- If a task involves UI changes/web features, you must use `vpx @playwright/cli` (playwright-cli skill) to validate e2e.
+- Query docs via `context7` MCP before implementing unfamiliar APIs. Library IDs: `/tanstack/router`, `/tanstack/query`, `/tanstack/form`, `/websites/ui_shadcn`, `/arktypeio/arktype`.
+- Run `vpx shadcn` (local, catalog-pinned) to add/manage UI components. Config in `components.json` (style: `base-nova`). Uses `#/` subpath import aliases. Keep `src/components/ui` verbatim upstream; update with `vpx shadcn add <name> --overwrite`.
+- If a task involves UI changes, you must use `playwright-cli` to validate.
+- Vite+ ships agent notes at `node_modules/vite-plus/AGENTS.md` and full docs at `node_modules/vite-plus/docs/guide/`.
 
 ## Commands
 
@@ -50,9 +59,9 @@
 | `vpx <pkg>`       | One-off binary execution    |
 
 - Do NOT install Vitest, Oxlint, Oxfmt, or tsdown directly — Vite+ bundles them.
-- Import from `vite-plus` (not `vite`/`vitest`): `import { expect, test } from 'vite-plus/test'`.
+- Import from `vite-plus` (not `vite`/`vitest`): `import { defineConfig } from 'vite-plus'`, `import { expect, test } from 'vite-plus/test'`.
 - Use `vpx` instead of `npx`/`pnpx` for one-off binaries.
-- `vp check` handles all formatting, linting, and type-checking; never run `tsc`.
+- `vp check` handles all formatting, linting, and type-checking; don't run `tsc`.
 
 ## Workflow
 
@@ -61,22 +70,18 @@
 3. Review — Self-review against standards → fix issues.
 4. Ship — Commit (conventional message) → push → `gh pr create` if requested.
 
+<!-- prettier-ignore-start -->
 <!-- intent-skills:start -->
-
-## Skill Mappings
-
-When working in these areas, load the linked skill file into context.
-
-```yaml
-skills:
-  - task: 'configuring TanStack Router bundler plugin, route generation, or code splitting settings'
-    load: 'node_modules/@tanstack/router-plugin/skills/router-plugin/SKILL.md'
-  - task: 'implementing routing with TanStack Router (routes, navigation, params, loaders, guards, errors)'
-    load: 'node_modules/.pnpm/@tanstack+router-core@1.168.6/node_modules/@tanstack/router-core/skills/router-core/SKILL.md'
-  - task: 'configuring TanStack Devtools Vite plugin (source inspection, console piping, event bus)'
-    load: 'node_modules/@tanstack/devtools-vite/skills/devtools-vite-plugin/SKILL.md'
-  - task: 'using Vite+ CLI for dev, build, test, lint, format workflows'
-    load: 'node_modules/vite-plus/skills/vite-plus/SKILL.md'
-```
-
+# TanStack Intent - before editing files, run the matching guidance command.
+tanstackIntent:
+  - id: "@tanstack/router-core#router-core"
+    run: "vpx @tanstack/intent@latest load @tanstack/router-core#router-core"
+    for: "TanStack Router concepts: route trees, file-based routing, matching; entry point to router-core/* sub-skills (navigation, data-loading, search-params, path-params, auth-and-guards, code-splitting, not-found-and-errors, type-safety)"
+  - id: "@tanstack/react-router#compositions/router-query"
+    run: "vpx @tanstack/intent@latest load @tanstack/react-router#compositions/router-query"
+    for: "Combining TanStack Router loaders/context with TanStack Query"
+  - id: "@tanstack/devtools#devtools-app-setup"
+    run: "vpx @tanstack/intent@latest load @tanstack/devtools#devtools-app-setup"
+    for: "TanStack Devtools shell and plugin panels (src/lib/tanstack-devtools.tsx)"
 <!-- intent-skills:end -->
+<!-- prettier-ignore-end -->

@@ -1,41 +1,34 @@
 ---
 name: zustand-x
-description: Type-safe Zustand state management with auto-generated hooks, selectors, and actions. Use when implementing or working with Zustand stores in React apps, especially when creating new stores, adding selectors/actions, using middleware (devtools, persist, immer, mutative), or migrating from plain Zustand to get better DX with less boilerplate.
+description: Type-safe Zustand state management with auto-generated hooks, selectors, and actions (zustand-x v6). Use when creating or editing Zustand stores, selectors/actions, store hooks (useStoreValue, useStoreState, useTracked, useTrackedStore, useStoreSelect), middleware (devtools, persist, immer, mutative), vanilla/non-React store access, or migrating from plain Zustand or zustand-x v5.
 ---
 
 # Zustand X
 
-Type-safe state management built on Zustand with auto-generated hooks, simplified API patterns, and extensible selectors/actions.
+Verified against installed `zustand-x@6.2.1` (peer `zustand@>=5.0.2`). Check `node_modules/zustand-x/dist/index.d.ts` before using an API not listed here.
+
+## Project Conventions
+
+- New stores: zustand-x `createStore` → `.extendSelectors` → `.extendActions`, in `src/stores/` (reference: `src/stores/theme.ts`).
+- Components read with standalone hooks (`useStoreValue`); writes go through actions called from event handlers (`store.actions.toggleTheme()`), never from `useEffect`.
+- Export action handles for non-component callers: `export const setTheme = themeStore.actions.setTheme`.
+- Validate external/persisted input with Arktype (theme store rejects bad rehydrated values in `onRehydrateStorage`).
+- `src/lib/tasks-store.ts` is plain zustand (`create` + module-level `setState` actions + `useShallow` selectors). When editing it, keep its style; don't mix zustand-x APIs into a plain zustand store.
 
 ## Quick Start
 
-Create a basic store:
-
 ```tsx
-import { createStore, useStoreValue, useStoreState } from 'zustand-x'
+import { createStore, useStoreValue } from 'zustand-x'
 
-const repoStore = createStore({
-  name: 'ZustandX',
-  stars: 0,
-})
+export const repoStore = createStore({ name: 'ZustandX', stars: 0 }, { name: 'repo' })
 
 function RepoInfo() {
-  const name = useStoreValue(repoStore, 'name')
   const stars = useStoreValue(repoStore, 'stars')
-
-  return (
-    <div>
-      <h1>{name}</h1>
-      <p>{stars} stars</p>
-    </div>
-  )
-}
-
-function AddStarButton() {
-  const [, setStars] = useStoreState(repoStore, 'stars')
-  return <button onClick={() => setStars((s) => s + 1)}>Add star</button>
+  return <Button onClick={() => repoStore.set('stars', (s) => s + 1)}>{stars} stars</Button>
 }
 ```
+
+`options.name` is required (also the default devtools/persist key).
 
 ## Core Patterns
 
@@ -43,18 +36,17 @@ function AddStarButton() {
 
 ```tsx
 const userStore = createStore(
-  {
-    name: 'Alice',
-    loggedIn: false,
-  },
+  { name: 'Alice', loggedIn: false },
   {
     name: 'user',
     devtools: true, // Redux DevTools
-    persist: true, // localStorage persistence
-    mutative: true, // Immer-style mutations
+    persist: true, // localStorage, key = name
+    mutative: true, // draft-style `set('state', ...)`; or `immer: true`
   },
 )
 ```
+
+Each middleware option is `boolean | { enabled?: boolean, ...zustandOptions }`. `persist` accepts zustand `PersistOptions` (`partialize`, `version`, `migrate`, `onRehydrateStorage`, `storage`).
 
 ### Reading State
 
@@ -75,15 +67,21 @@ store.get('someSelector', 1, 2)
 // Set single value
 store.set('name', 'Bob')
 
-// Call action
+// Updater (only applied when the previous value is non-null and not a function)
+store.set('count', (c) => c + 1)
+
+// Call action (same as store.actions.someAction(10))
 store.set('someAction', 10)
 
-// Update multiple values
+// Draft update: requires mutative/immer enabled
 store.set('state', (draft) => {
   draft.name = 'Bob'
   draft.loggedIn = true
-  return draft // Required with immer
+  return draft
 })
+
+// Without mutative/immer: return a new object (mutating + returning the same object is a silent no-op)
+store.set('state', (s) => ({ ...s, name: 'Bob' }))
 ```
 
 ### Subscribing to Changes
@@ -110,6 +108,8 @@ const unsubscribe = store.subscribe(
 
 ## React Hooks
 
+Use the standalone hooks (v6 added them for React Compiler compatibility). `store.useValue`/`store.useState`/`store.useTracked`/`store.useTrackedStore` methods still exist but are not the convention.
+
 ### `useStoreValue(store, key, ...args)`
 
 Subscribe to a single value or selector:
@@ -117,10 +117,10 @@ Subscribe to a single value or selector:
 ```tsx
 const name = useStoreValue(store, 'name')
 
-// With selector arguments
+// Selector with arguments
 const greeting = useStoreValue(store, 'greeting', 'Hello')
 
-// With custom equality for arrays/objects
+// Custom equality (last arg) for arrays/objects
 const items = useStoreValue(
   store,
   'items',
@@ -128,44 +128,64 @@ const items = useStoreValue(
 )
 ```
 
+Selectors are recomputed on every store change; one returning a new array/object re-renders on every change unless you pass an equality fn (e.g. `shallow` from `zustand/shallow`).
+
 ### `useStoreState(store, key, [equalityFn])`
 
-Get value and setter like `useState`, perfect for forms:
+`[value, setValue]` like `useState`. Setter is typed `(value) => void` (no updater fn; use `store.set(key, fn)` for that). Good for controlled inputs:
 
 ```tsx
 function UserForm() {
   const [name, setName] = useStoreState(store, 'name')
-  const [email, setEmail] = useStoreState(store, 'email')
-
-  return (
-    <form>
-      <input value={name} onChange={(e) => setName(e.target.value)} />
-      <input value={email} onChange={(e) => setEmail(e.target.value)} />
-    </form>
-  )
+  return <Input value={name} onChange={(e) => setName(e.target.value)} />
 }
 ```
 
 ### `useTracked(store, key)`
 
-Subscribe with minimal re-renders for large objects:
+Proxy-tracked (react-tracked) subscription to one field; re-renders only when accessed nested properties change:
 
 ```tsx
 function UserEmail() {
-  // Only re-renders when user.email changes
-  const user = useTracked(store, 'user')
+  const user = useTracked(store, 'user') // re-renders only when user.email changes
   return <div>{user.email}</div>
 }
+```
+
+### `useTrackedStore(store)`
+
+Tracked proxy of the whole state; re-renders only when fields read during render change.
+
+```tsx
+function UserProfile() {
+  const state = useTrackedStore(store)
+  return (
+    <div>
+      <h1>{state.user.name}</h1>
+      {state.isAdmin ? <AdminPanel /> : null}
+    </div>
+  )
+}
+```
+
+Tracking only sees reads during render; reads inside handlers/effects aren't tracked (use `store.get` there).
+
+### `useStoreSelect(store, selector, [equalityFn])`
+
+Raw zustand selector over full state, for ad-hoc derivations not worth a named selector:
+
+```tsx
+const openCount = useStoreSelect(store, (s) => s.tasks.filter((t) => !t.done).length)
 ```
 
 ## Extending Stores
 
 ### Adding Selectors
 
-Derive computed values from state:
+Derive computed values (plain functions, not memoized; keep cheap). Later builders can `get` earlier selectors:
 
 ```tsx
-const store = createStore({ firstName: 'Jane', lastName: 'Doe' }, { mutative: true })
+const store = createStore({ firstName: 'Jane', lastName: 'Doe' }, { name: 'person' })
 
 const extendedStore = store
   .extendSelectors(({ get }) => ({
@@ -188,46 +208,73 @@ function Title() {
 
 ### Adding Actions
 
-Create functions that modify state:
+The builder gets `{ get, set, actions, selectors, store, name }`; `actions` includes previously added actions (call or override them).
 
 ```tsx
-const storeWithActions = store.extendActions(({ get, set, actions: { someActionToOverride } }) => ({
-  updateName: (newName: string) => set('name', newName),
-  resetState: () => {
-    set('state', (draft) => {
-      draft.firstName = 'Jane'
-      draft.lastName = 'Doe'
-      return draft
-    })
-  },
-  someActionToOverride: () => {
-    // Override or call original: someActionToOverride()
-  },
-}))
+const storeWithActions = store
+  .extendActions(({ set }) => ({
+    updateName: (newName: string) => set('name', newName),
+  }))
+  .extendActions(({ get, actions }) => ({
+    shout: () => actions.updateName(get('name').toUpperCase()),
+  }))
 
-// Usage
-storeWithActions.set('updateName', 'Julia')
-storeWithActions.set('resetState')
+storeWithActions.actions.updateName('Julia') // project style
+storeWithActions.set('shout') // equivalent dispatch form
 ```
 
-## Middleware Options
+## Outside React
 
-```tsx
-const store = createStore(
-  { name: 'ZustandX', stars: 10 },
-  {
-    name: 'repo',
-    devtools: { enabled: true }, // Redux DevTools with options
-    persist: { enabled: true }, // localStorage with options
-    mutative: true, // shorthand for { enabled: true }
-  },
-)
+Every `createStore` result works without hooks:
+
+```ts
+themeStore.get('resolvedTheme')
+themeStore.actions.toggleTheme()
+const unsubscribe = themeStore.subscribe('theme', (theme, prev) => {})
+
+// Underlying zustand store
+themeStore.store.getState()
+themeStore.store.setState({ theme: 'dark' })
 ```
 
-## Key Differences from Plain Zustand
+No React at all (workers, Node scripts): `createVanillaStore` from `zustand-x/vanilla` (6.2.0+). Same `get`/`set`/`subscribe`/`actions`/`extendSelectors`/`extendActions`, no hooks.
 
-- Auto-generated hooks for each state field (no manual selectors)
-- Direct field access: `store.get('name')` vs `store.getState().name`
-- Simplified actions: `store.set('name', value)` pattern
-- Type-safe by default without extra annotations
-- Computed values auto-memoized with `extendSelectors`
+```ts
+import { createVanillaStore } from 'zustand-x/vanilla'
+
+const counter = createVanillaStore({ count: 0 }, { name: 'counter' })
+  .extendSelectors(({ get }) => ({ doubled: () => get('count') * 2 }))
+  .extendActions(({ set }) => ({ increment: () => set('count', (c) => c + 1) }))
+
+counter.actions.increment()
+counter.get('doubled') // 2
+```
+
+Tests: drive via `store.actions.x()`, assert via `store.get(...)`; reset in `beforeEach` with `store.set('state', initialState)` (plain-zustand equivalent: `useTasksStore.setState` in `src/lib/tasks-store.test.ts`). Persisted stores: stub storage before importing the module (`src/stores/theme.test.ts`).
+
+## Migrating from v5 (v6 breaking changes)
+
+Object namespaces became key-first functions:
+
+| v5                                              | v6                                                    |
+| ----------------------------------------------- | ----------------------------------------------------- |
+| `store.use.name()`                              | `useStoreValue(store, 'name')`                        |
+| `store.use.sel(1, 2, eq)`                       | `useStoreValue(store, 'sel', 1, 2, eq)`               |
+| `store.useTracked.name()`                       | `useTracked(store, 'name')`                           |
+| `store.get.name()` / `store.get.state()`        | `store.get('name')` / `store.get('state')`            |
+| `store.set.name(v)` / `store.set.action(1)`     | `store.set('name', v)` / `store.set('action', 1)`     |
+| `extendSelectors((set, get, api) => ...)`       | `extendSelectors(({ get }) => ...)`                   |
+| `extendActions((set, get, api) => ...)`         | `extendActions(({ get, set, actions }) => ...)`       |
+| `mapValuesKey('use', rootStore)`                | removed; call hooks per store                         |
+
+Later 6.x additions: `useStoreSelect` (6.0.3), `store.subscribe` (6.1.0), `set(key, updaterFn)` (6.1.2), `zustand-x/vanilla` (6.2.0).
+
+## From Plain Zustand
+
+| Plain zustand                              | zustand-x                                  |
+| ------------------------------------------ | ------------------------------------------ |
+| `useStore((s) => s.name)`                  | `useStoreValue(store, 'name')`             |
+| `useStore.getState().name`                 | `store.get('name')`                        |
+| `useStore.setState({ name })`              | `store.set('name', name)`                  |
+| actions inside the creator                 | `.extendActions(({ set }) => ...)`         |
+| derived fields kept in state               | `.extendSelectors(({ get }) => ...)`       |

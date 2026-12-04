@@ -4,14 +4,20 @@
     "interface": true,
     "type": true
   },
+  "entry": [
+    "src/components/ui/*.tsx",
+    "src/hooks/use-highlighted-code.ts",
+    "src/lib/highlighter.tsx"
+  ],
   "ignoreIssues": {
-    "src/components/ui/**/*": ["exports", "files"],
+    ".agents/skills/**": ["files"],
+    "src/components/ui/**/*": ["exports"],
     "src/hooks/**": ["exports"],
     "src/stores/**": ["exports"],
     "src/lib/regex.ts": ["exports"],
     "scripts/**/*": ["exports", "files"]
   },
-  "ignoreDependencies": ["@types/*", "@commitlint/cli", "eslint-plugin-*", "zx"],
+  "ignoreDependencies": ["@commitlint/cli", "@playwright/cli", "zx"],
   "tailwind": {
     "entry": "src/index.css"
   }

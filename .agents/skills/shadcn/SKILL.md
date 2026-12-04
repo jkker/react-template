@@ -1,17 +1,29 @@
 ---
 name: shadcn
-description: Manages shadcn components and projects — adding, searching, fixing, debugging, styling, and composing UI. Provides project context, component docs, and usage examples. Applies when working with shadcn/ui, component registries, presets, --preset codes, or any project with a components.json file. Also triggers for "shadcn init", "create an app with --preset", or "switch to --preset".
+description: Manages shadcn components and projects — adding, searching, fixing, debugging, styling, and composing UI, including chat interfaces. Provides project context, component docs, and usage examples. Applies when working with shadcn/ui, component registries, presets, --preset codes, or any project with a components.json file. Also triggers for "shadcn init", "create an app with --preset", "switch to --preset", and for building a design system or applying a DESIGN.md or brand spec to shadcn/ui.
 user-invocable: false
+allowed-tools: Bash(vpx shadcn *)
 ---
 
 # shadcn/ui
 
 A framework for building ui, components and design systems. Components are added as source code to the user's project via the CLI.
 
+> **IMPORTANT:** Run all CLI commands as `vpx shadcn` (local `shadcn` devDependency, catalog-pinned). Never use `npx shadcn@latest` or other runners.
+
+## Project Notes
+
+- Base `base` (Base UI), style `base-nova`, `iconLibrary` `lucide`, CSS in `src/index.css`.
+- Imports use Node subpath imports `#/` (`#/components/ui/button`, `#/lib/utils`), not `@/`.
+- `cn` comes from the `cn` package (`#/lib/utils` re-exports it). CSS uses `shadcn/tailwind.css` and `tw-animate-css`; prose uses `src/typeset.css` (shadcn/typeset), not `@tailwindcss/typography`.
+- Custom triggers use Base UI `render`, never Radix `asChild`.
+- Keep `src/components/ui` verbatim upstream. Update with `vpx shadcn add <name> --overwrite`.
+- Non-interactive add/update (agents, scripts) must be `CI=1 vpx shadcn add <name> --yes --overwrite < /dev/null`, otherwise it hangs on overwrite prompts.
+
 ## Current Project Context
 
 ```json
-!`vpx shadcn info --json 2>/dev/null || echo '{"error": "No shadcn project found. Run shadcn init first."}'`
+!`vpx shadcn info --json`
 ```
 
 The JSON above contains the project config and installed components. Use `vpx shadcn docs <component>` to get documentation and example URLs for any component.
@@ -61,7 +73,8 @@ These rules are **always enforced**. Each links to a file with Incorrect/Correct
 - **Use existing components before custom markup.** Check if a component exists before writing a styled `div`.
 - **Callouts use `Alert`.** Don't build custom styled divs.
 - **Empty states use `Empty`.** Don't build custom empty state markup.
-- **Toast via `sonner`.** Use `toast()` from `sonner`.
+- **Toast follows the project base.** Use the `toast` component for Base UI
+  (`toast.add()`). Use `toast()` from `sonner` for Radix and React Aria projects.
 - **Use `Separator`** instead of `<hr>` or `<div className="border-t">`.
 - **Use `Skeleton`** for loading placeholders. No custom `animate-pulse` divs.
 - **Use `Badge`** instead of custom styled spans.
@@ -72,9 +85,17 @@ These rules are **always enforced**. Each links to a file with Incorrect/Correct
 - **No sizing classes on icons inside components.** Components handle icon sizing via CSS. No `size-4` or `w-4 h-4`.
 - **Pass icons as objects, not string keys.** `icon={CheckIcon}`, not a string lookup.
 
+### Chat & Messaging → [chat.md](./rules/chat.md)
+
+- **Chat UI composes the chat primitives.** Conversations use `MessageScroller`, rows use `Message`, surfaces use `Bubble`. Never hand-rolled bubble `div`s or a raw scroll container.
+- **`MessageScroller` owns scroll behavior.** Streaming follow, anchoring, and jump-to-latest (`MessageScrollerButton`) are built in. Don't write a `useStickToBottom`/`ResizeObserver` hook.
+- **Attachments use `Attachment`; system notes and dividers use `Marker`.** Not `Item` cards or `Separator` + a label.
+- **Assistant activity uses `Trace`.** Reasoning, tool calls, sources and steps are `TraceLine`s in a `Trace`, one `Trace` per run of message parts. Behavior wraps the line: `TraceCollapsible`, a sheet trigger or a link. Not a hand-rolled `Collapsible` or a `Marker`.
+
 ### CLI
 
-- **Never decode or fetch preset codes manually.** Pass them directly to `vpx shadcn init --preset <code>`.
+- **Never decode preset codes or build preset URLs manually.** Use `vpx shadcn preset decode <code>`, `preset url <code>`, or `preset open <code>`. For project-aware preset detection, use `vpx shadcn preset resolve`.
+- **Apply preset codes directly with the CLI.** Use `vpx shadcn apply <code>` for existing projects, or `vpx shadcn init --preset <code>` when initializing.
 
 ## Key Patterns
 
@@ -125,28 +146,30 @@ These are the most common patterns that differentiate correct shadcn/ui code. Fo
 | Data display               | `Table`, `Card`, `Badge`, `Avatar`                                                                  |
 | Navigation                 | `Sidebar`, `NavigationMenu`, `Breadcrumb`, `Tabs`, `Pagination`                                     |
 | Overlays                   | `Dialog` (modal), `Sheet` (side panel), `Drawer` (bottom sheet), `AlertDialog` (confirmation)       |
-| Feedback                   | `sonner` (toast), `Alert`, `Progress`, `Skeleton`, `Spinner`                                        |
+| Feedback                   | `toast` (Base UI), `sonner` (Radix/Aria), `Alert`, `Progress`, `Skeleton`, `Spinner`                |
 | Command palette            | `Command` inside `Dialog`                                                                           |
 | Charts                     | `Chart` (wraps Recharts)                                                                            |
 | Layout                     | `Card`, `Separator`, `Resizable`, `ScrollArea`, `Accordion`, `Collapsible`                          |
 | Empty states               | `Empty`                                                                                             |
 | Menus                      | `DropdownMenu`, `ContextMenu`, `Menubar`                                                            |
 | Tooltips/info              | `Tooltip`, `HoverCard`, `Popover`                                                                   |
+| Chat / conversation UI     | `MessageScroller`, `Message`, `Bubble`, `Attachment`, `Marker`, `Trace`                             |
 
 ## Key Fields
 
 The injected project context contains these key fields:
 
-- **`aliases`** → use the actual alias prefix for imports (e.g. `@/`, `~/`), never hardcode.
+- **`aliases`** → use the actual alias prefix for imports (`#/` here; e.g. `@/`, `~/` elsewhere), never hardcode.
 - **`isRSC`** → when `true`, components using `useState`, `useEffect`, event handlers, or browser APIs need `"use client"` at the top of the file. Always reference this field when advising on the directive.
 - **`tailwindVersion`** → `"v4"` uses `@theme inline` blocks; `"v3"` uses `tailwind.config.js`.
 - **`tailwindCssFile`** → the global CSS file where custom CSS variables are defined. Always edit this file, never create a new one.
 - **`style`** → component visual treatment (e.g. `nova`, `vega`).
-- **`base`** → primitive library (`radix` or `base`). Affects component APIs and available props.
+- **`base`** → primitive library (`base`, `radix` or `aria`). Affects component APIs and available props.
 - **`iconLibrary`** → determines icon imports. Use `lucide-react` for `lucide`, `@tabler/icons-react` for `tabler`, etc. Never assume `lucide-react`.
 - **`resolvedPaths`** → exact file-system destinations for components, utils, hooks, etc.
 - **`framework`** → routing and file conventions (e.g. Next.js App Router vs Vite SPA).
 - **`packageManager`** → use this for any non-shadcn dependency installs (e.g. `pnpm add date-fns` vs `npm install date-fns`).
+- **`preset`** → resolved preset code and values for the current project. Use `vpx shadcn preset resolve --json` when you only need preset information.
 
 See [cli.md — `info` command](./cli.md) for the full field reference.
 
@@ -169,11 +192,26 @@ vpx shadcn docs button dialog select
 5. **Install or update** — `vpx shadcn add`. When updating existing components, use `--dry-run` and `--diff` to preview changes first (see [Updating Components](#updating-components) below).
 6. **Fix imports in third-party components** — After adding components from community registries (e.g. `@bundui`, `@magicui`), check the added non-UI files for hardcoded import paths like `@/components/ui/...`. These won't match the project's actual aliases. Use `vpx shadcn info` to get the correct `ui` alias (e.g. `@workspace/ui/components`) and rewrite the imports accordingly. The CLI rewrites imports for its own UI files, but third-party registry components may use default paths that don't match the project.
 7. **Review added components** — After adding a component or block from any registry, **always read the added files and verify they are correct**. Check for missing sub-components (e.g. `SelectItem` without `SelectGroup`), missing imports, incorrect composition, or violations of the [Critical Rules](#critical-rules). Also replace any icon imports with the project's `iconLibrary` from the project context (e.g. if the registry item uses `lucide-react` but the project uses `hugeicons`, swap the imports and icon names accordingly). Fix all issues before moving on.
-8. **Registry must be explicit** — When the user asks to add a block or component, **do not guess the registry**. If no registry is specified (e.g. user says "add a login block" without specifying `@shadcn`, `@tailark`, etc.), ask which registry to use. Never default to a registry on behalf of the user.
-9. **Switching presets** — Ask the user first: **reinstall**, **merge**, or **skip**?
-   - **Reinstall**: `vpx shadcn init --preset <code> --force --reinstall`. Overwrites all components.
+8. **Registry must be explicit** — When the user asks to add a block or component, **do not guess the registry**. If no registry is specified (e.g. user says "add a login block" without specifying `@shadcn`, `@tailark`, `owner/repo`, etc.), ask which registry to use. Never default to a registry on behalf of the user.
+9. **Switching presets** — Ask the user first: **overwrite**, **partial**, **merge**, or **skip**?
+   - **Inspect current preset**: `vpx shadcn preset resolve`. Use `--json` when you need structured values.
+   - **Inspect incoming preset**: `vpx shadcn preset decode <code>`. Use `preset url <code>` or `preset open <code>` to share or open the preset builder.
+   - **Overwrite**: `vpx shadcn apply <code>`. Overwrites detected components, fonts, and CSS variables.
+   - **Partial**: `vpx shadcn apply <code> --only theme,font`. Updates only the selected preset parts without reinstalling UI components. Supported values are `theme` and `font`; comma-separated combinations are allowed. `icon` is intentionally not supported, because icon changes may require full component reinstall and transforms.
    - **Merge**: `vpx shadcn init --preset <code> --force --no-reinstall`, then run `vpx shadcn info` to list installed components, then for each installed component use `--dry-run` and `--diff` to [smart merge](#updating-components) it individually.
    - **Skip**: `vpx shadcn init --preset <code> --force --no-reinstall`. Only updates config and CSS, leaves components as-is.
+   - **Important**: Always run preset commands inside the user's project directory. `apply` only works in an existing project with a `components.json` file. The CLI automatically preserves the current base (`base`, `radix` or `aria`) from `components.json`. If you must use a scratch/temp directory (e.g. for `--dry-run` comparisons), pass `--base <current-base>` explicitly — preset codes do not encode the base.
+
+## Design Systems from DESIGN.md
+
+When the user asks for a design system from a `DESIGN.md` (or a brand spec), with or without a preset, follow [design-system.md](./design-system.md) end to end:
+
+1. `init --preset <code> --template <vite|next> --name <app> --no-monorepo -y`. Without a preset code, pick the closest style and pass `--base base --preset <style>`. Then `add --all -y`.
+2. Read the DESIGN.md frontmatter, Do's and Don'ts, and Known Gaps before editing.
+3. Map its tokens onto the shadcn variables in `tailwindCssFile`. Pin the radius scale, shadows, fonts and `type-*` utilities.
+4. Restyle components by editing their `cva` variants. Change control heights together.
+5. Build the design system page per [design-system-page.md](./design-system-page.md): contrast-checked color roles, type specimens, pinned state matrices, edge cases, do/don't pairs, recipes. Check coverage with `scripts/showcase-coverage.mjs`.
+6. Verify in a browser: typecheck, no console errors, loads at the top, no horizontal overflow, dark mode.
 
 ## Updating Components
 
@@ -185,7 +223,7 @@ When the user asks to update a component from upstream while keeping their local
    - No local changes → safe to overwrite.
    - Has local changes → read the local file, analyze the diff, and apply upstream updates while preserving local modifications.
    - User says "just update everything" → use `--overwrite`, but confirm first.
-4. **Never use `--overwrite` without the user's explicit approval.**
+4. **Never use `--overwrite` without the user's explicit approval.** Exception: this project keeps `src/components/ui` verbatim upstream, so `--overwrite` is the normal update path (see [Project Notes](#project-notes)).
 
 ## Quick Reference
 
@@ -193,6 +231,11 @@ When the user asks to update a component from upstream while keeping their local
 # Create a new project.
 vpx shadcn init --name my-app --preset base-nova
 vpx shadcn init --name my-app --preset a2r6bw --template vite
+
+# Create a design system app (then follow design-system.md).
+vpx shadcn init --name my-ds --preset b0 --template vite --no-monorepo -y
+vpx shadcn init --name my-ds --base base --preset maia --template vite --no-monorepo -y
+vpx shadcn add --all -y
 
 # Create a monorepo project.
 vpx shadcn init --name my-app --preset base-nova --monorepo
@@ -202,37 +245,61 @@ vpx shadcn init --name my-app --preset base-nova --template next --monorepo
 vpx shadcn init --preset base-nova
 vpx shadcn init --defaults  # shortcut: --template=next --preset=base-nova
 
+# Apply a preset to an existing project.
+vpx shadcn apply a2r6bw
+vpx shadcn apply a2r6bw --only theme
+vpx shadcn apply a2r6bw --only font
+vpx shadcn apply a2r6bw --only theme,font
+
+# Inspect preset codes and project preset state.
+vpx shadcn preset decode a2r6bw
+vpx shadcn preset url a2r6bw
+vpx shadcn preset open a2r6bw
+vpx shadcn preset resolve
+vpx shadcn preset resolve --json
+
 # Add components.
 vpx shadcn add button card dialog
 vpx shadcn add @magicui/shimmer-button
+vpx shadcn add owner/repo/item
 vpx shadcn add --all
 
 # Preview changes before adding/updating.
 vpx shadcn add button --dry-run
 vpx shadcn add button --diff button.tsx
 vpx shadcn add @acme/form --view button.tsx
+vpx shadcn add owner/repo/item --dry-run
 
 # Search registries.
 vpx shadcn search @shadcn -q "sidebar"
 vpx shadcn search @tailark -q "stats"
+vpx shadcn search owner/repo -q "login"
+vpx shadcn search                          # all configured registries
+vpx shadcn search @shadcn -q "menu" -t ui  # filter by item type
 
 # Get component docs and example URLs.
 vpx shadcn docs button dialog select
 
 # View registry item details (for items not yet installed).
 vpx shadcn view @shadcn/button
+vpx shadcn view owner/repo/item
 ```
 
-**Named presets:** `base-nova`, `radix-nova`
+**Named presets:** `nova`, `vega`, `maia`, `lyra`, `mira`, `luma`, `rhea`, `sera`
+**Bases:** `base` (Base UI, the default), `radix`, `aria` (React Aria)
 **Templates:** `next`, `vite`, `start`, `react-router`, `astro` (all support `--monorepo`) and `laravel` (not supported for monorepo)
-**Preset codes:** Base62 strings starting with `a` (e.g. `a2r6bw`), from [ui.shadcn.com](https://ui.shadcn.com).
+**Preset codes:** Version-prefixed base62 strings (e.g. `a2r6bw` or `b0`), from [ui.shadcn.com](https://ui.shadcn.com).
 
 ## Detailed References
 
 - [rules/forms.md](./rules/forms.md) — FieldGroup, Field, InputGroup, ToggleGroup, FieldSet, validation states
 - [rules/composition.md](./rules/composition.md) — Groups, overlays, Card, Tabs, Avatar, Alert, Empty, Toast, Separator, Skeleton, Badge, Button loading
+- [rules/chat.md](./rules/chat.md) — MessageScroller, Message, Bubble, Attachment, Marker, Trace; streaming, anchoring, jump-to-latest, assistant activity rows
 - [rules/icons.md](./rules/icons.md) — data-icon, icon sizing, passing icons as objects
 - [rules/styling.md](./rules/styling.md) — Semantic colors, variants, className, spacing, size, truncate, dark mode, cn(), z-index
 - [rules/base-vs-radix.md](./rules/base-vs-radix.md) — asChild vs render, Select, ToggleGroup, Slider, Accordion
 - [cli.md](./cli.md) — Commands, flags, presets, templates
+- [registry.md](./registry.md) — Authoring source registries, `include`, item definitions, dependencies, GitHub registry rules
 - [customization.md](./customization.md) — Theming, CSS variables, extending components
+- [design-system.md](./design-system.md): DESIGN.md (with or without a preset) to a themed app: style picking, token mapping, radius, fonts, type scale, control heights, showcase traps, verification
+- [design-system-page.md](./design-system-page.md): What goes on a design system page and how: foundations, component tiers, pinned state matrices, contrast pairs, edge cases, do/don't, recipes

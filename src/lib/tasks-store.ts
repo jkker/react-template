@@ -1,5 +1,5 @@
+import 'temporal-polyfill/global'
 import { type } from 'arktype'
-import { Temporal } from 'temporal-polyfill'
 import { create } from 'zustand'
 
 const TaskStatus = type("'todo' | 'in-progress' | 'done'")
@@ -71,8 +71,9 @@ export const selectFilteredTasks = ({ tasks, filter }: TasksState) => {
       return tasks.filter(({ status }) => status !== 'done')
     case 'completed':
       return tasks.filter(({ status }) => status === 'done')
+    case 'all':
+      return tasks
   }
-  return tasks
 }
 
 export const selectOverdueTasks = ({ tasks }: { tasks: Tasks }) => {

@@ -3,13 +3,6 @@ import { beforeEach, expect, test, vi } from 'vite-plus/test'
 /** Serialize a theme value in zustand persist format */
 const persistedTheme = (theme: string) => JSON.stringify({ state: { theme }, version: 0 })
 
-type MatchMediaListener = (event: { matches: boolean }) => void
-type MatchMediaResult = {
-  matches: boolean
-  addEventListener: (type: string, handler: MatchMediaListener) => void
-  removeEventListener: () => void
-}
-
 const setupThemeDom = ({
   matches = false,
   storedTheme,
@@ -20,25 +13,29 @@ const setupThemeDom = ({
   const classNames = new Set<string>()
   const storage: Record<string, string> = {}
 
-  if (storedTheme !== undefined) storage['theme'] = persistedTheme(storedTheme)
-
-  const mediaQueryListeners: MatchMediaListener[] = []
-  const localStorage = {
-    getItem: (key: string) => storage[key] ?? null,
-    setItem: (key: string, value: string) => {
-      storage[key] = value
-    },
-    removeItem: (key: string) => {
-      delete storage[key]
-    },
+  if (storedTheme !== undefined) {
+    storage['theme'] = persistedTheme(storedTheme)
   }
-  const matchMedia = vi.fn<() => MatchMediaResult>(() => ({
-    matches,
-    addEventListener: (_: string, handler: MatchMediaListener) => {
+
+  type MediaQueryHandler = (e: { matches: boolean }) => void
+  const mediaQueryListeners: MediaQueryHandler[] = []
+  const localStorage = {
+    getItem: vi.fn<Storage['getItem']>((key) => storage[key] ?? null),
+    setItem: vi.fn<Storage['setItem']>((key, value) => {
+      storage[key] = value
+    }),
+    removeItem: vi.fn<Storage['removeItem']>((key) => {
+      delete storage[key]
+    }),
+  }
+  const mediaQueryList = (isDark: boolean) => ({
+    matches: isDark,
+    addEventListener: vi.fn<(type: string, handler: MediaQueryHandler) => void>((_, handler) => {
       mediaQueryListeners.push(handler)
-    },
-    removeEventListener: () => undefined,
-  }))
+    }),
+    removeEventListener: vi.fn<(type: string, handler: MediaQueryHandler) => void>(),
+  })
+  const matchMedia = vi.fn<() => ReturnType<typeof mediaQueryList>>(() => mediaQueryList(matches))
   const classList = {
     add: (...tokens: string[]) => {
       for (const token of tokens) classNames.add(token)
@@ -61,12 +58,10 @@ const setupThemeDom = ({
     storage,
     style,
     simulateSystemThemeChange: (dark: boolean) => {
-      matchMedia.mockReturnValue({
-        matches: dark,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-      })
-      for (const listener of mediaQueryListeners) listener({ matches: dark })
+      matchMedia.mockReturnValue(mediaQueryList(dark))
+      for (const listener of mediaQueryListeners) {
+        listener({ matches: dark })
+      }
     },
   }
 }

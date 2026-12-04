@@ -9,7 +9,7 @@ description: Code coverage with V8 or Istanbul providers
 
 ```bash
 # Run tests with coverage
-vitest run --coverage
+vp test run --coverage
 ```
 
 ## Configuration
@@ -21,22 +21,23 @@ defineConfig({
     coverage: {
       // Provider: 'v8' (default, faster) or 'istanbul' (more compatible)
       provider: 'v8',
-
+      
       // Enable coverage
       enabled: true,
-
+      
       // Reporters
       reporter: ['text', 'json', 'html'],
-
-      // Files to include
+      
+      // v4: define `include` to report uncovered files too.
+      // Without it, only files loaded during the run are reported.
       include: ['src/**/*.{ts,tsx}'],
-
-      // Files to exclude
-      exclude: ['node_modules/', 'tests/', '**/*.d.ts', '**/*.test.ts'],
-
-      // Report uncovered files
-      all: true,
-
+      
+      // Exclusion is applied to files matched by `include`
+      exclude: [
+        '**/*.d.ts',
+        '**/*.test.ts',
+      ],
+      
       // Thresholds
       thresholds: {
         lines: 80,
@@ -44,6 +45,10 @@ defineConfig({
         branches: 80,
         statements: 80,
       },
+
+      // v5 (v8 only): also cover node:child_process / node:worker_threads
+      // spawned during the run (adds overhead via NODE_V8_COVERAGE)
+      autoAttachSubprocess: false,
     },
   },
 })
@@ -53,18 +58,17 @@ defineConfig({
 
 ### V8 (Default)
 
-```bash
-npm i -D @vitest/coverage-v8
-```
+Already installed here (`@vitest/coverage-v8`, catalog-pinned to the vitest version bundled in vite-plus; keep them in sync).
 
 - Faster, no pre-instrumentation
 - Uses V8's native coverage
+- v4 uses **AST-based remapping** (as accurate as Istanbul); expect coverage numbers to shift when upgrading from v3
 - Recommended for most projects
 
 ### Istanbul
 
 ```bash
-npm i -D @vitest/coverage-istanbul
+vp i -D @vitest/coverage-istanbul
 ```
 
 - Pre-instruments code
@@ -99,12 +103,16 @@ coverage: {
     functions: 75,
     branches: 70,
     statements: 80,
-
+    
     // Per-file thresholds
     perFile: true,
-
+    
     // Auto-update thresholds (for gradual improvement)
+    // v5: a function receives (newThreshold, previousThreshold)
     autoUpdate: true,
+
+    // v5: glob thresholds no longer inherit top-level `perFile` — set it per glob
+    'src/utils/**': { lines: 80, perFile: true },
   },
 }
 ```
@@ -143,9 +151,9 @@ Note: `@preserve` keeps comments through esbuild.
 ```json
 {
   "scripts": {
-    "test": "vitest",
-    "test:coverage": "vitest run --coverage",
-    "test:coverage:watch": "vitest --coverage"
+    "test": "vp test",
+    "test:coverage": "vp test run --coverage",
+    "test:coverage:watch": "vp test watch --coverage"
   }
 }
 ```
@@ -161,14 +169,14 @@ coverage: {
 }
 ```
 
-Run with `vitest --ui` to view coverage visually.
+Run with `vp test --ui` to view coverage visually.
 
 ## CI Integration
 
 ```yaml
 # GitHub Actions
 - name: Run tests with coverage
-  run: npm run test:coverage
+  run: vp run test:coverage
 
 - name: Upload coverage to Codecov
   uses: codecov/codecov-action@v3
@@ -178,25 +186,39 @@ Run with `vitest --ui` to view coverage visually.
 
 ## Coverage with Sharding
 
-Merge coverage from sharded runs:
+Merge coverage from sharded runs (blobs default to `.vitest/blob/`):
 
 ```bash
-vitest run --shard=1/3 --coverage --reporter=blob
-vitest run --shard=2/3 --coverage --reporter=blob
-vitest run --shard=3/3 --coverage --reporter=blob
+vp test run --shard=1/3 --coverage --reporter=blob
+vp test run --shard=2/3 --coverage --reporter=blob
+vp test run --shard=3/3 --coverage --reporter=blob
 
-vitest --merge-reports --coverage --reporter=json
+vp test --merge-reports --coverage --reporter=json
 ```
+
+## v5 Changes
+
+- **`include`/`exclude` match relative paths** (not absolute-with-`contains`), so patterns catch fewer files than v4 — a wildcard-free pattern like `'src'` means `src/**`. Re-verify the reported file set after upgrading.
+- **Glob thresholds don't inherit top-level `perFile`** — set `perFile` on each glob that needs it.
+- **`coverage.autoAttachSubprocess`** (v8) tracks child-process/worker-thread coverage.
+- **Istanbul moved to the maintained [`@vitest/istanbuljs`](https://github.com/vitest-dev/istanbuljs) fork**; the v8 provider merges reports with bounded memory.
+
+## v4 Changes
+
+- **`coverage.all` and `coverage.extensions` removed** — only covered files are reported unless `coverage.include` is set.
+- **`coverage.ignoreEmptyLines` removed**; lines without runtime code are no longer counted.
+- **`coverage.experimentalAstAwareRemapping` removed** — AST remapping is the default and only mode for V8.
+- Programmatic coverage APIs moved from `vitest/coverage` to `vitest/node`.
 
 ## Key Points
 
 - V8 is faster, Istanbul is more compatible
 - Use `--coverage` flag or `coverage.enabled: true`
-- Include `all: true` to see uncovered files
+- Define `coverage.include` to report uncovered source files
 - Set thresholds to enforce minimum coverage
-- Use `@preserve` comment to keep ignore hints
+- Use `@preserve` comment to keep ignore hints (e.g. `/* v8 ignore next -- @preserve */`)
 
-<!--
+<!-- 
 Source references:
 - https://vitest.dev/guide/coverage.html
 -->

@@ -1,0 +1,8 @@
+# pnpm
+/arktype
+/devtools-vite-plugin
+/migrate-from-react-router
+/react-router
+/router-plugin
+/router-query
+# pnpm end

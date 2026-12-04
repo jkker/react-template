@@ -138,7 +138,7 @@ test('validates task data with Arktype', () => {
       priority: 'medium',
       dueDate: 'not-a-valid-date',
     }),
-  ).toThrow()
+  ).toThrow(/RangeError/)
 })
 
 test('identifies overdue tasks', () => {

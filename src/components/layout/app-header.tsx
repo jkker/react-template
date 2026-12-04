@@ -36,7 +36,7 @@ export function AppHeader() {
       const path = `/${pathSegments.slice(0, index + 1).join('/')}`
       const isLast = index === pathSegments.length - 1
       const match = matches.find((m) => m.pathname === path)
-      const title = (match?.staticData as { title?: string } | undefined)?.title
+      const title = match?.staticData?.title
       items.push({ path, label: t(path, { defaultValue: title ?? startCase(segment) }), isLast })
     }
 

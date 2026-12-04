@@ -62,6 +62,7 @@ __screenshots__
 .vscode/*
 !.vscode/extensions.json
 !.vscode/launch.json
+!.vscode/mcp.json
 # See https://marketplace.visualstudio.com/items?itemName=swellaby.workspace-config-plus
 !.vscode/*.shared.json
 
@@ -94,7 +95,6 @@ Thumbs.db
 /tmp
 ./*.zip
 tmp*
-.codex
 
 # Playwright
 playwright-report
@@ -103,3 +103,4 @@ test-results
 .vitest-attachments
 junit-test-report.xml
 data/sqlite.db
+.vitest/

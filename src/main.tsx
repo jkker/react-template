@@ -1,13 +1,12 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
-// oxlint-disable-next-line import/no-unassigned-import
 import '#/stores/theme'
+import { Toaster } from '#/components/ui/toast'
+import { TooltipProvider } from '#/components/ui/tooltip'
 import { ReactI18nextProvider } from '#/lib/i18next'
 import { TanStackQueryProvider } from '#/lib/tanstack-query'
 import { TanstackRouterProvider } from '#/lib/tanstack-router'
-
-import { ToastProvider } from './components/ui/toast'
 
 import './index.css'
 
@@ -18,9 +17,11 @@ createRoot(rootElement).render(
   <StrictMode>
     <ReactI18nextProvider>
       <TanStackQueryProvider>
-        <ToastProvider>
-          <TanstackRouterProvider />
-        </ToastProvider>
+        <TooltipProvider>
+          <Toaster>
+            <TanstackRouterProvider />
+          </Toaster>
+        </TooltipProvider>
       </TanStackQueryProvider>
     </ReactI18nextProvider>
   </StrictMode>,

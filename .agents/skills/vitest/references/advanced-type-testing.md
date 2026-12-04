@@ -13,7 +13,7 @@ Type tests use `.test-d.ts` extension:
 
 ```ts
 // math.test-d.ts
-import { expectTypeOf } from 'vitest'
+import { expectTypeOf } from 'vite-plus/test'
 import { add } from './math'
 
 test('add returns number', () => {
@@ -28,16 +28,16 @@ defineConfig({
   test: {
     typecheck: {
       enabled: true,
-
+      
       // Only type check
       only: false,
-
+      
       // Checker: 'tsc' or 'vue-tsc'
       checker: 'tsc',
-
+      
       // Include patterns
       include: ['**/*.test-d.ts'],
-
+      
       // tsconfig to use
       tsconfig: './tsconfig.json',
     },
@@ -48,7 +48,7 @@ defineConfig({
 ## expectTypeOf API
 
 ```ts
-import { expectTypeOf } from 'vitest'
+import { expectTypeOf } from 'vite-plus/test'
 
 // Basic type checks
 expectTypeOf<string>().toBeString()
@@ -73,7 +73,7 @@ const value = 'hello'
 expectTypeOf(value).toBeString()
 
 const obj = { name: 'test', count: 42 }
-expectTypeOf(obj).toMatchTypeOf<{ name: string }>()
+expectTypeOf(obj).toExtend<{ name: string }>()
 expectTypeOf(obj).toHaveProperty('name')
 ```
 
@@ -105,26 +105,23 @@ expectTypeOf<User>().toHaveProperty('id')
 expectTypeOf<User>().toHaveProperty('name').toBeString()
 
 // Check shape
-expectTypeOf({ id: 1, name: 'test' }).toMatchTypeOf<User>()
+expectTypeOf({ id: 1, name: 'test' }).toExtend<User>()
 ```
 
 ## Equality vs Matching
 
-```ts
-interface A {
-  x: number
-}
-interface B {
-  x: number
-  y: string
-}
+`toMatchTypeOf` is **deprecated** (expect-type v1.2+) — use `toExtend` for subset matching:
 
-// toMatchTypeOf - subset matching
-expectTypeOf<B>().toMatchTypeOf<A>() // B extends A
+```ts
+interface A { x: number }
+interface B { x: number; y: string }
+
+// toExtend - subset matching (replaces toMatchTypeOf)
+expectTypeOf<B>().toExtend<A>()  // B extends A
 
 // toEqualTypeOf - exact match
-expectTypeOf<A>().not.toEqualTypeOf<B>() // Not exact match
-expectTypeOf<A>().toEqualTypeOf<{ x: number }>() // Exact match
+expectTypeOf<A>().not.toEqualTypeOf<B>()  // Not exact match
+expectTypeOf<A>().toEqualTypeOf<{ x: number }>()  // Exact match
 ```
 
 ## Branded Types
@@ -162,7 +159,7 @@ expectTypeOf<string>().not.toBeNullable()
 Assert a value matches a type (no assertion at runtime):
 
 ```ts
-import { assertType } from 'vitest'
+import { assertType } from 'vite-plus/test'
 
 function getUser(): User | null {
   return { id: 1, name: 'test' }
@@ -170,10 +167,10 @@ function getUser(): User | null {
 
 test('returns user', () => {
   const result = getUser()
-
+  
   // @ts-expect-error - should fail type check
   assertType<string>(result)
-
+  
   // Correct type
   assertType<User | null>(result)
 })
@@ -186,7 +183,7 @@ Test that code produces type error:
 ```ts
 test('rejects wrong types', () => {
   function requireString(s: string) {}
-
+  
   // @ts-expect-error - number not assignable to string
   requireString(123)
 })
@@ -195,14 +192,11 @@ test('rejects wrong types', () => {
 ## Running Type Tests
 
 ```bash
-# Run type tests
-vitest typecheck
-
 # Run alongside unit tests
-vitest --typecheck
+vp test --typecheck
 
 # Type tests only
-vitest --typecheck.only
+vp test --typecheck.only
 ```
 
 ## Mixed Test Files
@@ -211,7 +205,7 @@ Combine runtime and type tests:
 
 ```ts
 // user.test.ts
-import { describe, expect, expectTypeOf, test } from 'vitest'
+import { describe, expect, expectTypeOf, test } from 'vite-plus/test'
 import { createUser } from './user'
 
 describe('createUser', () => {
@@ -221,7 +215,7 @@ describe('createUser', () => {
   })
 
   test('types: returns User type', () => {
-    expectTypeOf(createUser).returns.toMatchTypeOf<{ name: string }>()
+    expectTypeOf(createUser).returns.toExtend<{ name: string }>()
   })
 })
 ```
@@ -230,12 +224,12 @@ describe('createUser', () => {
 
 - Use `.test-d.ts` for type-only tests
 - `expectTypeOf` for type assertions
-- `toMatchTypeOf` for subset matching
+- `toExtend` for subset matching (`toMatchTypeOf` is deprecated)
 - `toEqualTypeOf` for exact type matching
 - Use `@ts-expect-error` to test type errors
-- Run with `vitest typecheck` or `--typecheck`
+- Run with `vp test --typecheck` (or `--typecheck.only`)
 
-<!--
+<!-- 
 Source references:
 - https://vitest.dev/guide/testing-types.html
 - https://vitest.dev/api/expect-typeof.html

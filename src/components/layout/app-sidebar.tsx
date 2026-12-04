@@ -70,7 +70,7 @@ export function AppSidebar({ maxDepth = 3, ...props }: AppSidebarProps) {
             <SidebarMenuButton
               size="lg"
               render={
-                <a href="#">
+                <Link to="/">
                   <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                     <GalleryVerticalEnd className="size-4" />
                   </div>
@@ -78,7 +78,7 @@ export function AppSidebar({ maxDepth = 3, ...props }: AppSidebarProps) {
                     <span className="font-medium">Documentation</span>
                     <span className="">v1.0.0</span>
                   </div>
-                </a>
+                </Link>
               }
             />
           </SidebarMenuItem>
