@@ -1,88 +1,67 @@
-# Test Generation
+# From CLI session to Vitest browser test
 
-Generate Playwright test code automatically as you interact with the browser.
+This project has no Playwright Test runner. Tests run in Vitest browser mode (`vp test`, Chromium via `vite-plus/test/browser-playwright`) and render components with `vitest-browser-react`. Use `playwright-cli` to explore the running app (`vp dev`), then port what you learned into a `*.test.tsx` next to the component.
 
-## How It Works
+## 1. Explore and collect locators
 
-Every action you perform with `playwright-cli` generates corresponding Playwright TypeScript code.
-This code appears in the output and can be copied directly into your test files.
-
-## Example Workflow
+Every action prints the equivalent Playwright code. Its `getByRole`/`getByLabel`/`getByText` calls map almost 1:1 onto Vitest browser locators.
 
 ```bash
-# Start a session
-playwright-cli open https://example.com/login
-
-# Take a snapshot to see elements
-playwright-cli snapshot
-# Output shows: e1 [textbox "Email"], e2 [textbox "Password"], e3 [button "Sign In"]
-
-# Fill form fields - generates code automatically
-playwright-cli fill e1 "user@example.com"
+vpx playwright-cli open http://localhost:5173/
+vpx playwright-cli snapshot
+vpx playwright-cli fill e3 "user@example.com"
 # Ran Playwright code:
 # await page.getByRole('textbox', { name: 'Email' }).fill('user@example.com');
+vpx playwright-cli click e7
+# await page.getByRole('button', { name: 'Submit' }).click();
 
-playwright-cli fill e2 "password123"
-# Ran Playwright code:
-# await page.getByRole('textbox', { name: 'Password' }).fill('password123');
-
-playwright-cli click e3
-# Ran Playwright code:
-# await page.getByRole('button', { name: 'Sign In' }).click();
+# stable locator for an assertion target
+vpx playwright-cli --raw generate-locator e9
+# expected values
+vpx playwright-cli --raw eval "el => el.textContent" e9
+vpx playwright-cli --raw eval "el => el.value" e3
 ```
 
-## Building a Test File
+## 2. Write the test
 
-Collect the generated code into a Playwright test:
+```tsx
+import { expect, test } from 'vite-plus/test'
+import { render } from 'vitest-browser-react'
 
-```typescript
-import { test, expect } from '@playwright/test'
+import { SignupForm } from './signup-form'
 
-test('login flow', async ({ page }) => {
-  // Generated code from playwright-cli session:
-  await page.goto('https://example.com/login')
-  await page.getByRole('textbox', { name: 'Email' }).fill('user@example.com')
-  await page.getByRole('textbox', { name: 'Password' }).fill('password123')
-  await page.getByRole('button', { name: 'Sign In' }).click()
+test('submits a valid email', async () => {
+  const screen = await render(<SignupForm />)
 
-  // Add assertions
-  await expect(page).toHaveURL(/.*dashboard/)
+  await screen.getByRole('textbox', { name: 'Email' }).fill('user@example.com')
+  await screen.getByRole('button', { name: 'Submit' }).click()
+
+  await expect.element(screen.getByRole('status')).toHaveTextContent('Thanks!')
 })
 ```
 
-## Best Practices
+Mapping from generated Playwright code:
 
-### 1. Use Semantic Locators
+| playwright-cli output | Vitest browser test |
+|---|---|
+| `page.getByRole(...)` | `screen.getByRole(...)` (or `page` from `vite-plus/test/browser`) |
+| `.fill()` / `.click()` / `.hover()` | same on the locator, `await` them |
+| `page.keyboard.press('Enter')` | `userEvent.keyboard('{Enter}')` from `vite-plus/test/browser` |
+| `await expect(loc).toBeVisible()` | `await expect.element(loc).toBeVisible()` |
+| `toHaveText('x')` | `toHaveTextContent('x')` (whole-text match; strings only) |
+| `toHaveValue` / `toBeChecked` | same, via `expect.element` |
 
-The generated code uses role-based locators when possible, which are more resilient:
+Rules:
 
-```typescript
-// Generated (good - semantic)
-await page.getByRole('button', { name: 'Submit' }).click()
+- Prefer role/label locators; `data-testid` is banned in this project.
+- Use `expect.element(...)` for anything async (it retries); plain `expect` only for synchronous values.
+- Use `toMatchInlineSnapshot()` for snapshots.
+- Route/page-level flows: render with a memory-history TanStack router (see `src/components/layout/app-header.test.tsx`).
 
-// Avoid (fragile - CSS selectors)
-await page.locator('#submit-btn').click()
-```
-
-### 2. Explore Before Recording
-
-Take snapshots to understand the page structure before recording actions:
+## 3. Run and heal
 
 ```bash
-playwright-cli open https://example.com
-playwright-cli snapshot
-# Review the element structure
-playwright-cli click e5
+vp test src/components/signup-form.test.tsx
 ```
 
-### 3. Add Assertions Manually
-
-Generated code captures actions but not assertions. Add expectations in your test:
-
-```typescript
-// Generated action
-await page.getByRole('button', { name: 'Submit' }).click()
-
-// Manual assertion
-await expect(page.getByText('Success')).toBeVisible()
-```
+On failure, read the DOM dump in the Vitest output first, then re-explore with `vpx playwright-cli snapshot` / `console` / `requests` against `vp dev` and copy the corrected locator back. Never fix flakiness with sleeps.

@@ -10,7 +10,7 @@
     "bradlc.vscode-tailwindcss", // Tailwind CSS IntelliSense for class name autocompletion and linting
     "arktypeio.arkdark", // Syntax highlighting and inline errors for ArkType
     "VoidZero.vite-plus-extension-pack", // Essential extensions for Vite+ development
-    "typescriptteam.native-preview", // Experimental native TypeScript service for better performance
+    "typescriptteam.native-preview", // TypeScript 7 native language server
     "pkief.material-icon-theme" // Material Design icons for files and folders
   ]
 }

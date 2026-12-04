@@ -1,22 +1,7 @@
 {
-  "[css]": {
-    "editor.defaultFormatter": "oxc.oxc-vscode"
-  },
-  "[json]": {
-    "editor.defaultFormatter": "oxc.oxc-vscode"
-  },
-  "[typescript]": {
-    "editor.defaultFormatter": "oxc.oxc-vscode"
-  },
-  "[typescriptreact]": {
-    "editor.defaultFormatter": "oxc.oxc-vscode"
-  },
-  "[yaml]": {
-    "editor.defaultFormatter": "oxc.oxc-vscode"
-  },
   "chat.useAgentSkills": true,
   "cSpell.enabled": true,
-  "cSpell.words": ["arktype", "arkenv", "arkregex", "commitlint", "oxfmt", "oxlint", "tsgo"],
+  "cSpell.words": ["arktype", "arkenv", "arkregex", "commitlint", "oxfmt", "oxlint", "tsrs"],
   "editor.codeActionsOnSave": {
     "source.addMissingImports.ts": "explicit",
     "source.fixAll.oxc": "explicit",
@@ -117,7 +102,7 @@
   "js/ts.implicitProjectConfig.checkJs": true,
   "js/ts.implicitProjectConfig.experimentalDecorators": true,
   "js/ts.implicitProjectConfig.target": "ESNext",
-  "js/ts.native-preview.tsdk": "node_modules/@typescript/native-preview",
+  "js/ts.native-preview.tsdk": "node_modules/typescript",
   "js/ts.preferences.autoImportSpecifierExcludeRegexes": [
     "node:test",
     "node:dns",
@@ -144,5 +129,5 @@
     "**/routeTree.gen.ts": true,
     "pnpm-lock.yaml": true
   },
-  "tailwindCSS.classFunctions": ["cn", "cva", "clsx"]
+  "tailwindCSS.classFunctions": ["cn", "cva"]
 }

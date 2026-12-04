@@ -23,8 +23,10 @@ const applyTheme = (resolvedTheme: ResolvedTheme) => {
 
 /**
  * Shared theme store for app-wide preference and resolved color mode.
- * @remarks Uses zustand persist with `onRehydrateStorage` to safely initialize
- * after hydration. An inline script in index.html prevents FOUC.
+ *
+ * @remarks
+ *   Uses zustand persist with `onRehydrateStorage` to safely initialize after hydration. An inline
+ *   script in index.html prevents FOUC.
  */
 export const themeStore = createStore(
   { theme: 'system' as Theme, systemTheme: 'light' as ResolvedTheme },
@@ -41,7 +43,9 @@ export const themeStore = createStore(
         queueMicrotask(() => {
           // Validate rehydrated theme — reject unknown values
           const raw = themeStore.get('theme')
-          if (ThemeValue(raw) instanceof type.errors) themeStore.set('theme', 'system')
+          if (ThemeValue(raw) instanceof type.errors) {
+            themeStore.set('theme', 'system')
+          }
 
           const systemTheme: ResolvedTheme = checkMediaQuery(MEDIA_QUERY) ? 'dark' : 'light'
           themeStore.set('systemTheme', systemTheme)
@@ -79,13 +83,17 @@ export const themeStore = createStore(
 
 /**
  * Persists a user theme preference into the shared store.
- * @remarks Use `'system'` to follow the operating system color scheme.
+ *
+ * @remarks
+ *   Use `'system'` to follow the operating system color scheme.
  */
 export const setTheme = themeStore.actions.setTheme
 
 /**
  * Returns the current theme preference, resolved theme, and setter.
- * @remarks `resolvedTheme` is always either `'light'` or `'dark'`.
+ *
+ * @remarks
+ *   `resolvedTheme` is always either `'light'` or `'dark'`.
  */
 export const useTheme = () => {
   const theme = useStoreValue(themeStore, 'theme')

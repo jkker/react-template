@@ -13,6 +13,8 @@ Don't mock:
 - Internal collaborators
 - Anything you control
 
+In this project use `vi.fn()`, `vi.mock()` and `vi.useFakeTimers()` from `vite-plus/test`.
+
 ## Designing for Mockability
 
 At system boundaries, design interfaces that are easy to mock:

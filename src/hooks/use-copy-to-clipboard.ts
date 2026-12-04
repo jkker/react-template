@@ -9,21 +9,28 @@ export function useCopyToClipboard() {
     text: string,
     { timeout = 2_000, withToast = false }: { timeout?: number; withToast?: boolean } = {},
   ) => {
-    if (!navigator?.clipboard) return false
+    if (!navigator?.clipboard) {
+      console.warn('Clipboard not supported')
+      return false
+    }
 
     try {
       await navigator.clipboard.writeText(text)
       setText(text)
 
-      if (timeout)
+      if (timeout) {
         setTimeout(() => {
           setText(undefined)
         }, timeout)
+      }
 
-      if (withToast) toast.success('Copied to clipboard')
+      if (withToast) {
+        toast.add({ type: 'success', title: 'Copied to clipboard' })
+      }
 
       return true
-    } catch {
+    } catch (error) {
+      console.warn('Copy failed', error)
       setText(undefined)
       return false
     }

@@ -24,9 +24,8 @@ The Skills CLI (`vpx skills`) is the package manager for the open agent skills e
 
 **Key commands:**
 
-- `vpx skills find [query]` - Search for skills interactively or by keyword
+- `vpx skills find [query] [--owner <owner>]` - Search for skills interactively or by keyword, optionally scoped to a GitHub owner
 - `vpx skills add <package>` - Install a skill from GitHub or other sources
-- `vpx skills check` - Check for skill updates
 - `vpx skills update` - Update all installed skills
 
 **Browse skills at:** https://skills.sh/
@@ -35,99 +34,67 @@ The Skills CLI (`vpx skills`) is the package manager for the open agent skills e
 
 ### Step 1: Understand What They Need
 
-When a user asks for help with something, identify:
+Identify the domain (e.g. React, testing, deployment), the specific task (e.g. writing tests, reviewing PRs), and whether it's common enough that a skill likely exists.
 
-1. The domain (e.g., React, testing, design, deployment)
-2. The specific task (e.g., writing tests, creating animations, reviewing PRs)
-3. Whether this is a common enough task that a skill likely exists
+### Step 2: Check the Leaderboard First
 
-### Step 2: Search for Skills
+Before running a CLI search, check the [skills.sh leaderboard](https://skills.sh/). It ranks skills by total installs, surfacing the most popular and battle-tested options (e.g. `vercel-labs/agent-skills`, `anthropics/skills`).
 
-Run the find command with a relevant query:
+### Step 3: Search for Skills
+
+If the leaderboard doesn't cover the need:
 
 ```bash
-vpx skills find [query]
+vpx skills find [query] [--owner <owner>]
 ```
 
 For example:
 
-- User asks "how do I make my React app faster?" → `vpx skills find react performance`
-- User asks "can you help me with PR reviews?" → `vpx skills find pr review`
-- User asks "I need to create a changelog" → `vpx skills find changelog`
+- "how do I make my React app faster?" → `vpx skills find react performance`
+- "can you help me with PR reviews?" → `vpx skills find pr review`
+- "I need to create a changelog" → `vpx skills find changelog`
 
-The command will return results like:
+### Step 4: Verify Quality Before Recommending
 
-```
-Install with vpx skills add <owner/repo@skill>
+**Do not recommend a skill based solely on search results.** Always verify:
 
-vercel-labs/agent-skills@vercel-react-best-practices
-└ https://skills.sh/vercel-labs/agent-skills/vercel-react-best-practices
-```
+1. **Install count**: prefer 1K+ installs. Be cautious with anything under 100.
+2. **Source reputation**: official sources (`vercel-labs`, `anthropics`, `microsoft`) are more trustworthy than unknown authors.
+3. **GitHub stars**: treat a skill from a repo with <100 stars with skepticism.
 
-### Step 3: Present Options to the User
+### Step 5: Present Options to the User
 
-When you find relevant skills, present them to the user with:
-
-1. The skill name and what it does
-2. The install command they can run
-3. A link to learn more at skills.sh
-
-Example response:
+For each relevant skill give: name and what it does, install count and source, the install command, and the skills.sh link.
 
 ```
-I found a skill that might help! The "vercel-react-best-practices" skill provides
+I found a skill that might help! The "react-best-practices" skill provides
 React and Next.js performance optimization guidelines from Vercel Engineering.
+(185K installs)
 
 To install it:
-vpx skills add vercel-labs/agent-skills@vercel-react-best-practices
+vpx skills add vercel-labs/agent-skills@react-best-practices
 
-Learn more: https://skills.sh/vercel-labs/agent-skills/vercel-react-best-practices
+Learn more: https://skills.sh/vercel-labs/agent-skills/react-best-practices
 ```
 
-### Step 4: Offer to Install
+### Step 6: Offer to Install
 
-If the user wants to proceed, you can install the skill for them:
+If the user wants to proceed:
 
 ```bash
-vpx skills add <owner/repo@skill> -g -y
+vpx skills add <owner/repo@skill> -y
 ```
 
-The `-g` flag installs globally (user-level) and `-y` skips confirmation prompts.
-
-## Common Skill Categories
-
-When searching, consider these common categories:
-
-| Category        | Example Queries                          |
-| --------------- | ---------------------------------------- |
-| Web Development | react, nextjs, typescript, css, tailwind |
-| Testing         | testing, jest, playwright, e2e           |
-| DevOps          | deploy, docker, kubernetes, ci-cd        |
-| Documentation   | docs, readme, changelog, api-docs        |
-| Code Quality    | review, lint, refactor, best-practices   |
-| Design          | ui, ux, design-system, accessibility     |
-| Productivity    | workflow, automation, git                |
+Without `-g` the skill is installed at project level (this repo vendors skills in `.agents/skills/`). Add `-g` to install globally (user-level). `-y` skips confirmation prompts.
 
 ## Tips for Effective Searches
 
-1. **Use specific keywords**: "react testing" is better than just "testing"
-2. **Try alternative terms**: If "deploy" doesn't work, try "deployment" or "ci-cd"
-3. **Check popular sources**: Many skills come from `vercel-labs/agent-skills` or `ComposioHQ/awesome-claude-skills`
+1. **Use specific keywords**: "react testing" beats "testing"
+2. **Try alternative terms**: if "deploy" doesn't work, try "deployment" or "ci-cd"
+3. **Check popular sources**: many skills come from `vercel-labs/agent-skills` or `ComposioHQ/awesome-claude-skills`
 
 ## When No Skills Are Found
 
-If no relevant skills exist:
-
-1. Acknowledge that no existing skill was found
-2. Offer to help with the task directly using your general capabilities
-3. Suggest the user could create their own skill with `vpx skills init`
-
-Example:
-
-```
-I searched for skills related to "xyz" but didn't find any matches.
-I can still help you with this task directly! Would you like me to proceed?
-
-If this is something you do often, you could create your own skill:
-vpx skills init my-xyz-skill
-```
+1. Say no existing skill was found
+2. Offer to help with the task directly
+3. Suggest creating their own skill with `vpx skills init my-xyz-skill`

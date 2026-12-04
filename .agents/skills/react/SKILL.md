@@ -45,13 +45,13 @@ function FriendList({ friends }) {
 
 ### Rules of Hooks
 
-Call hooks only at the top level of components/custom hooks—never in loops, conditions, nested functions, or try/catch.
+Call hooks only at the top level of components/custom hooks—never in loops, conditions, nested functions, or try/catch. Exception: `use()` may be called conditionally (still not in try/catch).
 
 ```tsx
 // ❌ Bad: inside condition
 function Bad({ cond }) {
   if (cond) {
-    const theme = use(ThemeContext)
+    const theme = useContext(ThemeContext)
   }
 }
 
@@ -70,9 +70,31 @@ function Good({ cond }) {
 }
 ```
 
+### No Component Definitions Inside Components
+
+A component defined in render is a new type every render → full remount (lost state/focus, effects re-run). Define at module level, pass props.
+
+```tsx
+// ❌ Remounts every render
+function Profile({ user }) {
+  const Avatar = () => <img src={user.avatarUrl} alt="" />
+  return <Avatar />
+}
+
+// ✅ Module level + props
+function Avatar({ src }: { src: string }) {
+  return <img src={src} alt="" />
+}
+function Profile({ user }) {
+  return <Avatar src={user.avatarUrl} />
+}
+```
+
 ## React Compiler
 
-React Compiler automatically memoizes at build time. **Do not use `useMemo`, `useCallback`, or `React.memo` manually** unless you need explicit control over memoization (e.g., effect dependencies).
+React Compiler (`react({ compiler: true })` in `vite.config.ts`) memoizes at build time. **Do not use `useMemo`, `useCallback`, or `React.memo` manually** unless you need explicit control over memoization (e.g., effect dependencies).
+
+Oxlint enforces Rules of React + compiler rules natively (`react/rules-of-hooks`, `react/hooks`, `react/exhaustive-effect-dependencies`, `react/no-deriving-state-in-effects`, `react/memo-dependencies`, …, see `lint.rules` in `vite.config.ts`). No `eslint-plugin-react-hooks`; run `vp check`.
 
 ```tsx
 // ❌ Manual memoization (unnecessary with compiler)
@@ -106,31 +128,22 @@ function ExpensiveComponent({ data, onClick }) {
 
 ### `use` Hook
 
-Replaces `useContext`. Can be called conditionally.
+Prefer `use(Context)` over `useContext` (not deprecated, but `use` can be called conditionally/after early returns). `use(promise)` needs a cached promise (never created in render); for server data use TanStack Query (`useSuspenseQuery`).
 
 ```tsx
-// ❌ Legacy (deprecated)
-const value = useContext(MyContext)
-
-// ✅ React 19+
-const value = use(MyContext)
-
-// ✅ Can call conditionally
-function Profile({ shouldLoad }) {
-  if (shouldLoad) {
-    const data = use(dataPromise)
-    return <div>{data.name}</div>
-  }
-  return <Skeleton />
+function Heading({ children }) {
+  if (!children) return null
+  const theme = use(ThemeContext) // ✅ after early return; useContext can't
+  return <h1 className={theme}>{children}</h1>
 }
 ```
 
 ### Refs as Props
 
-`ref` is now a regular prop—no `forwardRef` wrapper needed.
+`ref` is now a regular prop—no `forwardRef` wrapper needed (`forwardRef` slated for deprecation).
 
 ```tsx
-// ❌ Legacy (deprecated)
+// ❌ Legacy
 const Input = forwardRef<HTMLInputElement, Props>((props, ref) => {
   return <input ref={ref} {...props} />
 })
@@ -140,6 +153,56 @@ function Input({ ref, ...props }: Props & { ref?: Ref<HTMLInputElement> }) {
   return <input ref={ref} {...props} />
 }
 ```
+
+### `useEffectEvent`
+
+Stable in 19.2+. Reads latest props/state inside an effect without making them dependencies. Its return value has **no stable identity**: never list it in deps, never pass it to other components/hooks; call only from effects.
+
+```tsx
+function ChatRoom({ roomId, onConnected }: { roomId: string; onConnected: () => void }) {
+  const handleConnected = useEffectEvent(onConnected)
+  useEffect(() => {
+    const conn = createConnection(roomId)
+    conn.on('connected', handleConnected)
+    conn.connect()
+    return () => conn.disconnect()
+  }, [roomId]) // ✅ not [roomId, handleConnected]
+}
+```
+
+### `<Activity>`
+
+Stable in 19.2+. Hide/show expensive subtrees while preserving state and DOM. Hidden: `display: none`, effects cleaned up, updates deferred.
+
+```tsx
+import { Activity } from 'react'
+
+<Activity mode={isOpen ? 'visible' : 'hidden'}>
+  <ExpensiveMenu />
+</Activity>
+```
+
+### `useDeferredValue`
+
+Keep input responsive when it drives expensive renders. Compiler memoizes the derived value; no `useMemo` needed.
+
+```tsx
+function Search({ items }: { items: Item[] }) {
+  const [query, setQuery] = useState('')
+  const deferredQuery = useDeferredValue(query)
+  const filtered = items.filter((item) => fuzzyMatch(item, deferredQuery))
+  return (
+    <>
+      <input value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className={cn(query !== deferredQuery && 'opacity-70')}>
+        <ResultsList results={filtered} />
+      </div>
+    </>
+  )
+}
+```
+
+For remote search, pass `deferredQuery` into the `useQuery` key (with `placeholderData: keepPreviousData`).
 
 ## You Might Not Need an Effect
 
@@ -249,21 +312,30 @@ function Tracker() {
 
 ### Defer State Reads
 
-Don't subscribe to state only used in callbacks.
+Don't subscribe to state only used in callbacks; read it on demand.
 
 ```tsx
-// ❌ Re-renders on searchParams changes
-function ShareButton({ chatId }) {
-  const searchParams = useSearchParams()
-  const handleShare = () => shareChat(chatId, { ref: searchParams.get('ref') })
-}
+// ❌ Re-renders on every draft change
+const draft = useStoreValue(chatStore, 'draft')
+const handleSend = () => send(draft)
 
-// ✅ Read on demand
-function ShareButton({ chatId }) {
-  const handleShare = () => {
-    const ref = new URLSearchParams(window.location.search).get('ref')
-    shareChat(chatId, { ref })
-  }
+// ✅ Read at call time
+const handleSend = () => send(chatStore.get('draft'))
+```
+
+### Search Params (TanStack Router)
+
+Validate with Arktype in `validateSearch`; read typed values via `Route.useSearch()`. Use `select` to subscribe to only what you render.
+
+```tsx
+export const Route = createFileRoute('/chats/$chatId')({
+  validateSearch: type({ 'ref?': 'string', page: 'number = 1' }),
+  component: Chat,
+})
+
+function Chat() {
+  const page = Route.useSearch({ select: (s) => s.page })
+  // ...
 }
 ```
 
@@ -284,27 +356,19 @@ function ScrollTracker() {
 }
 ```
 
-### useTransition for Loading States
+### useTransition Instead of Manual Loading Flags
+
+For non-urgent state updates that trigger slow renders (tabs, filters), use `isPending` instead of `useState(false)` loading flags. Not for data fetching: server data → TanStack Query (`isFetching`/`isPending`), mutations → `useMutation`.
 
 ```tsx
-function Search() {
-  const [query, setQuery] = useState('')
-  const [results, setResults] = useState([])
+function Tabs() {
+  const [tab, setTab] = useState<'about' | 'posts'>('about')
   const [isPending, startTransition] = useTransition()
-
-  const handleSearch = (value) => {
-    setQuery(value)
-    startTransition(async () => {
-      const data = await fetchResults(value)
-      setResults(data)
-    })
-  }
-
   return (
     <>
-      <input onChange={(e) => handleSearch(e.target.value)} />
-      {isPending && <Spinner />}
-      <Results data={results} />
+      <Button onClick={() => startTransition(() => setTab('posts'))}>Posts</Button>
+      {isPending ? <Spinner /> : null}
+      {tab === 'posts' ? <SlowPosts /> : <About />}
     </>
   )
 }
@@ -374,29 +438,51 @@ if (typeof window !== 'undefined') {
 
 ## Conditional Rendering
 
+`&&` renders falsy numbers (`0`, `NaN`). Use a ternary unless the left side is a real boolean.
+
 ```tsx
 // ❌ Renders "0" when count is 0
-{
-  count && <Badge>{count}</Badge>
-}
+{count && <Badge>{count}</Badge>}
 
 // ✅ Explicit check
-{
-  count > 0 ? <Badge>{count}</Badge> : null
-}
+{count > 0 ? <Badge>{count}</Badge> : null}
 ```
 
 ## Import Patterns
 
-Import directly from source files, not barrel files (re-export `index.ts`).
+- No barrel files (`index.ts` re-exports) in project code; import the source module via `#/` (e.g. `#/components/ui/button`).
+- Packages: use named imports from the package entry. `lucide-react` is ESM with `sideEffects: false`; Vite pre-bundles it in dev and Rolldown tree-shakes it in build. No deep icon paths.
 
 ```tsx
-// ❌ Imports entire library (200-800ms cold start cost)
-import { Check, X } from 'lucide-react'
+import { CheckIcon, XIcon } from 'lucide-react' // ✅ project convention
+```
 
-// ✅ Direct imports
-import Check from 'lucide-react/dist/esm/icons/check'
-import X from 'lucide-react/dist/esm/icons/x'
+## localStorage
+
+Version the key, store only needed fields (never tokens/PII), wrap access in try/catch (throws in private mode/quota), validate on read with Arktype. For stores, prefer zustand-x `persist` (`version` + `migrate`), validating rehydrated values (see `src/stores/theme.ts`).
+
+```ts
+import { type } from 'arktype'
+
+const Prefs = type({ theme: "'light' | 'dark'", 'lang?': 'string' })
+const KEY = 'prefs:v2'
+
+export function loadPrefs() {
+  try {
+    const prefs = Prefs(JSON.parse(localStorage.getItem(KEY) ?? 'null'))
+    return prefs instanceof type.errors ? null : prefs
+  } catch {
+    return null
+  }
+}
+
+export function savePrefs(prefs: typeof Prefs.infer) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(prefs))
+  } catch {
+    // quota exceeded / storage disabled: non-critical
+  }
+}
 ```
 
 ## Event Listeners
@@ -415,22 +501,7 @@ useEffect(() => {
 
 Use passive when not calling `preventDefault()`. Don't use when implementing custom gestures.
 
-### Stable Callback Refs with useEffectEvent
-
-Avoid effect re-subscriptions when callbacks change.
-
-```tsx
-import { useEffectEvent } from 'react'
-
-function useWindowEvent(event: string, handler: (e: Event) => void) {
-  const onEvent = useEffectEvent(handler)
-
-  useEffect(() => {
-    window.addEventListener(event, onEvent)
-    return () => window.removeEventListener(event, onEvent)
-  }, [event])
-}
-```
+To avoid re-subscribing when a handler prop changes, wrap it in `useEffectEvent` (see above).
 
 ## Long Lists
 

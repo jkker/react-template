@@ -1,20 +1,16 @@
-import arkenvVitePlugin from '@arkenv/vite-plugin'
-import babel from '@rolldown/plugin-babel'
+import arkenv from '@arkenv/core'
+import arkenvPlugin from '@arkenv/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
 import { devtools as tanstackDevtools } from '@tanstack/devtools-vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
-import react, { reactCompilerPreset } from '@vitejs/plugin-react'
-import { type } from 'arkenv'
+import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite-plus'
 import { playwright } from 'vite-plus/test/browser-playwright'
 
-export const Env = type({
+// Server-only config values; client `VITE_*` vars live in src/env.ts
+const env = arkenv({
   PORT: 'number.port = 5173',
   DEVTOOLS: 'boolean = false',
-  'VITE_API_URL?': 'string.url',
-  'VITE_APP_NAME?': 'string',
-  VITE_ENABLE_DEBUGGING: 'boolean = false',
-  VITE_API_TIMEOUT: '1000 <= number.integer <= 60000 = 5000',
 })
 
 const CI = !!process.env.CI
@@ -24,68 +20,40 @@ export default defineConfig({
     tanstackDevtools(),
     tanstackRouter({ target: 'react' }),
     tailwindcss(),
-    react(),
-    babel({ presets: [reactCompilerPreset()] }),
-    arkenvVitePlugin(Env),
+    react({ compiler: true }),
+    arkenvPlugin(),
   ],
-  devtools: { enabled: process.env.DEVTOOLS === 'true' },
-  optimizeDeps: {
-    include: ['i18next', 'i18next-browser-languagedetector', 'i18next-http-backend'],
-  },
-  server: { port: Number(process.env.PORT) || 5173 },
-  run: {
-    tasks: {
-      ready: {
-        command: 'knip',
-        dependsOn: ['fix', 'build', 'test'],
-      },
-    },
-  },
+  devtools: { enabled: env.DEVTOOLS },
+  server: { port: env.PORT },
+
   // ── Format (oxfmt) ────────────────────────────────────────────────
   fmt: {
-    ignorePatterns: [
-      '**/routeTree.gen.ts',
-      '.nx',
-      '.tanstack',
-      'dist',
-      'node_modules',
-      'storybook-static',
-      'pnpm-lock.yaml',
-      'assets',
-    ],
-    tabWidth: 2,
-    useTabs: false,
+    // Vendored agent skills and generated files stay byte-identical to upstream
+    ignorePatterns: ['**/routeTree.gen.ts', '.agents', 'pnpm-lock.yaml'],
     semi: false,
-    trailingComma: 'all',
     singleQuote: true,
-    printWidth: 100,
-    sortPackageJson: true,
-    sortImports: {
-      partitionByComment: true,
-      internalPattern: ['#/'],
-    },
+    jsdoc: true,
+    sortImports: { partitionByComment: true },
     sortTailwindcss: {
-      functions: ['clsx', 'cn', 'cva'],
+      functions: ['cn', 'cva'],
       stylesheet: 'src/index.css',
     },
   },
 
   // ── Lint (oxlint) ─────────────────────────────────────────────────
   lint: {
-    options: { typeAware: true, typeCheck: true, reportUnusedDisableDirectives: 'warn' },
-    plugins: ['unicorn', 'eslint', 'typescript', 'oxc', 'import', 'promise', 'react', 'react-perf'],
-    jsPlugins: [
-      { name: 'react-hooks-js', specifier: 'eslint-plugin-react-hooks' },
-      'eslint-plugin-react-you-might-not-need-an-effect',
-    ],
+    plugins: ['eslint', 'typescript', 'unicorn', 'oxc', 'import', 'promise', 'react', 'jsx-a11y'],
     categories: { correctness: 'deny', suspicious: 'warn' },
-    env: { builtin: true, es2026: true, browser: true },
+    env: { builtin: true, browser: true },
+    options: { typeAware: true, typeCheck: true, reportUnusedDisableDirectives: 'warn' },
     rules: {
-      curly: ['warn', 'multi'],
-      'arrow-body-style': ['warn', 'as-needed'],
-      'no-shadow': 0,
-      'no-useless-rename': 'warn',
+      curly: ['warn', 'multi-line'],
+      'arrow-body-style': 'warn',
       'no-var': 'deny',
+      'prefer-const': 'error',
+      eqeqeq: ['error', 'smart'],
+      'no-console': ['warn', { allow: ['warn', 'error'] }],
+      'no-shadow': 'off',
       'no-unused-vars': [
         'warn',
         {
@@ -98,64 +66,9 @@ export default defineConfig({
         },
       ],
 
-      'oxc/branches-sharing-code': 'error',
-      'oxc/no-barrel-file': 'error',
-
-      'import/export': 'deny',
-      'import/no-duplicates': 'warn',
-      'import/no-empty-named-blocks': 'warn',
-      'import/no-cycle': 'deny',
-      'import/no-named-default': 'warn',
-      'import/namespace': 0,
-      'import/named': 0,
-      'import/default': 0,
-      'import/no-named-as-default-member': 0,
-      'import/no-named-as-default': 0,
-      'import/no-unassigned-import': [
-        'warn',
-        {
-          allow: [
-            '**/*.css',
-            'react',
-            'temporal-polyfill/global',
-            'vite-plus/test/browser/context',
-          ],
-        },
-      ],
-
-      'typescript/no-explicit-any': 'warn',
-      'typescript/no-unnecessary-type-constraint': 'warn',
-      'typescript/no-redundant-type-constituents': 'warn',
-      'typescript/no-useless-empty-export': 'warn',
-      'typescript/no-unsafe-type-assertion': 0,
-      'typescript/no-extra-non-null-assertion': 'deny',
-      'typescript/no-non-null-asserted-optional-chain': 'deny',
-      'typescript/prefer-as-const': 'warn',
-      'typescript/no-duplicate-enum-values': 'deny',
-      'typescript/triple-slash-reference': 'deny',
-      'typescript/no-misused-new': 'deny',
-      'typescript/no-this-alias': 'warn',
-      'typescript/no-unsafe-declaration-merging': 'deny',
-      'typescript/await-thenable': 'deny',
-      'typescript/no-floating-promises': 'deny',
-      'typescript/no-for-in-array': 'deny',
-      'typescript/no-implied-eval': 'deny',
-      'typescript/no-base-to-string': 'warn',
-      'typescript/restrict-template-expressions': 'warn',
-      'typescript/unbound-method': 'warn',
-
-      'unicorn/no-array-for-each': 'warn',
-      'unicorn/prefer-array-find': 'warn',
-
-      'promise/param-names': 'deny',
-      'promise/no-new-statics': 'deny',
-      'promise/valid-params': 'deny',
-
-      // React rules
       'react/rules-of-hooks': 'deny',
-      'react/exhaustive-deps': 'warn',
-      'react/only-export-components': 0,
-      'react/react-in-jsx-scope': 0,
+      'react/only-export-components': ['warn', { allowConstantExport: true }],
+      'react/react-in-jsx-scope': 'off',
       'react/self-closing-comp': 'warn',
       'react/jsx-no-useless-fragment': 'warn',
       'react/button-has-type': 'warn',
@@ -165,44 +78,67 @@ export default defineConfig({
         'warn',
         { props: 'never', children: 'never', propElementValues: 'always' },
       ],
+      // React Compiler rules beyond the correctness category (native since Oxlint 1.79)
+      'react/capitalized-calls': 'error',
+      'react/exhaustive-effect-dependencies': 'error',
+      'react/hooks': 'error',
+      'react/incompatible-library': 'off',
+      'react/invariant': 'error',
+      'react/memo-dependencies': 'error',
+      'react/no-deriving-state-in-effects': 'error',
+      'react/syntax': 'error',
+      'react/unsupported-syntax': 'error',
 
-      // ref:
-      // - https://github.com/TheAlexLichter/oxlint-react-compiler-rules/issues/1
-      // - https://github.com/facebook/react/blob/main/packages/eslint-plugin-react-hooks/README.md#custom-configuration
-      // Recommended rules (from LintRulePreset.Recommended)
-      'react-hooks-js/config': 'deny',
-      'react-hooks-js/error-boundaries': 'deny',
-      'react-hooks-js/gating': 'deny',
-      'react-hooks-js/globals': 'deny',
-      'react-hooks-js/immutability': 'deny',
-      'react-hooks-js/incompatible-library': 'warn',
-      'react-hooks-js/preserve-manual-memoization': 'deny',
-      'react-hooks-js/purity': 'deny',
-      'react-hooks-js/refs': 'deny',
-      'react-hooks-js/set-state-in-effect': 'warn',
-      'react-hooks-js/set-state-in-render': 'deny',
-      'react-hooks-js/static-components': 'deny',
-      'react-hooks-js/unsupported-syntax': 'warn',
-      'react-hooks-js/use-memo': 'deny',
-      // Recommended-latest rules (from LintRulePreset.RecommendedLatest)
-      'react-hooks-js/void-use-memo': 'deny',
-      // https://github.com/nickjvandyke/eslint-plugin-react-you-might-not-need-an-effect
-      'react-you-might-not-need-an-effect/no-derived-state': 'warn',
-      'react-you-might-not-need-an-effect/no-chain-state-updates': 'warn',
-      'react-you-might-not-need-an-effect/no-event-handler': 'warn',
-      'react-you-might-not-need-an-effect/no-adjust-state-on-prop-change': 'warn',
-      'react-you-might-not-need-an-effect/no-reset-all-state-on-prop-change': 'warn',
-      'react-you-might-not-need-an-effect/no-pass-live-state-to-parent': 'warn',
-      'react-you-might-not-need-an-effect/no-pass-data-to-parent': 'warn',
-      'react-you-might-not-need-an-effect/no-initialize-state': 'warn',
+      'import/export': 'deny',
+      'import/no-duplicates': 'warn',
+      'import/no-cycle': 'deny',
+      'import/no-named-default': 'warn',
+      'import/namespace': 'off',
+      'import/default': 'off',
+      'import/no-named-as-default-member': 'off',
+      'import/no-named-as-default': 'off',
+      'import/no-unassigned-import': 'off',
+
+      'typescript/no-inferrable-types': 'warn',
+      'typescript/no-import-type-side-effects': 'error',
+      'typescript/array-type': ['warn', { default: 'array-simple' }],
+      'typescript/no-empty-object-type': ['error', { allowInterfaces: 'with-single-extends' }],
+      'typescript/consistent-type-imports': [
+        'error',
+        { prefer: 'type-imports', fixStyle: 'inline-type-imports', disallowTypeAnnotations: false },
+      ],
+      'typescript/no-confusing-non-null-assertion': 'error',
+      'typescript/no-extraneous-class': 'error',
+      'typescript/no-explicit-any': 'deny',
+      'typescript/no-unsafe-argument': 'deny',
+      'typescript/no-unsafe-assignment': 'deny',
+      'typescript/no-unsafe-call': 'deny',
+      'typescript/no-unsafe-member-access': 'deny',
+      'typescript/no-unsafe-return': 'deny',
+      'typescript/no-unsafe-type-assertion': 'off',
+      'typescript/prefer-function-type': 'error',
+      'typescript/prefer-nullish-coalescing': 'error',
+      'typescript/switch-exhaustiveness-check': 'error',
+      'typescript/only-throw-error': 'error',
+      'typescript/no-misused-promises': ['error', { checksVoidReturn: { attributes: false } }],
+      'typescript/no-deprecated': 'warn',
+      // Flags exhaustive switches; return types + switch-exhaustiveness-check already cover it
+      'typescript/consistent-return': 'off',
+
+      'unicorn/no-array-for-each': 'warn',
+      'unicorn/prefer-array-find': 'warn',
+      'unicorn/prefer-node-protocol': 'error',
+      'unicorn/require-post-message-target-origin': 'off',
+
+      'promise/param-names': 'deny',
     },
     settings: {
-      react: { formComponents: [], linkComponents: ['Link'], version: '19.2' },
+      react: { linkComponents: ['Link'], version: '19.3' },
       vitest: { typecheck: true },
     },
     overrides: [
       {
-        files: ['**/*.{test,spec}.*', '**/tests/**/*.*', 'docs/storybook/.storybook/*'],
+        files: ['**/*.{test,spec}.*', '**/tests/**/*.*'],
         plugins: ['vitest'],
         rules: {
           'unicorn/consistent-function-scoping': 'off',
@@ -212,7 +148,6 @@ export default defineConfig({
           'typescript/no-unsafe-call': 'off',
           'typescript/no-unsafe-member-access': 'off',
           'typescript/no-unsafe-return': 'off',
-          'typescript/no-unsafe-type-assertion': 'off',
           'react/rules-of-hooks': 'off',
         },
       },
@@ -220,23 +155,47 @@ export default defineConfig({
         files: ['**/components/ui/**/*.{ts,tsx}', '**/hooks/**/*.{ts,tsx}', '**/lib/**/*.{ts,tsx}'],
         rules: { 'react/only-export-components': 'off' },
       },
+      {
+        // Vendored shadcn/ui: keep upstream code verbatim so `shadcn add --overwrite` stays clean.
+        // a11y patterns here (role=group, tabIndex on <pre>, …) are upstream's deliberate choices.
+        files: [
+          '**/components/ui/**/*.{ts,tsx}',
+          'src/hooks/use-highlighted-code.ts',
+          'src/lib/highlighter.tsx',
+        ],
+        rules: {
+          eqeqeq: 'off',
+          'typescript/restrict-template-expressions': 'off',
+          'jsx-a11y/prefer-tag-over-role': 'off',
+          'jsx-a11y/click-events-have-key-events': 'off',
+          'jsx-a11y/label-has-associated-control': 'off',
+          'jsx-a11y/no-noninteractive-element-interactions': 'off',
+          'jsx-a11y/no-noninteractive-tabindex': 'off',
+          'react/no-unstable-nested-components': 'off',
+          'promise/always-return': 'off',
+          'typescript/prefer-nullish-coalescing': 'off',
+          'typescript/no-import-type-side-effects': 'off',
+          'typescript/no-unsafe-argument': 'off',
+          'typescript/no-unsafe-assignment': 'off',
+          'typescript/no-unsafe-member-access': 'off',
+          'react/set-state-in-effect': 'off',
+          'react/button-has-type': 'off',
+          'no-underscore-dangle': 'off',
+        },
+      },
+      {
+        files: ['**/*.stories.*', '.storybook/**'],
+        rules: { 'react/rules-of-hooks': 'off' },
+      },
     ],
-    ignorePatterns: [
-      'public',
-      'tmp',
-      'dist',
-      'build',
-      'node_modules',
-      '.turbo',
-      '.tanstack',
-      '**/routeTree.gen.ts',
-    ],
+    ignorePatterns: ['public', '.agents', '**/routeTree.gen.ts'],
   },
 
   // ── Staged (pre-commit) ───────────────────────────────────────────
+  // `--no-error-on-unmatched-pattern`: commits touching only ignored paths (e.g. .agents) must not fail
   staged: {
-    '*.{js,ts,jsx,tsx}': 'vp check --fix',
-    '*.{json,md,css,html,yml,yaml}': 'vp fmt',
+    '*.{js,ts,jsx,tsx}': 'vp check --fix --no-error-on-unmatched-pattern',
+    '*.{json,md,css,html,yml,yaml}': 'vp fmt --no-error-on-unmatched-pattern',
   },
 
   // ── Test (vitest) ─────────────────────────────────────────────────

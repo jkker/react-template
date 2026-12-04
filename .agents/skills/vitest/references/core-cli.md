@@ -7,65 +7,76 @@ description: Command line interface commands and options
 
 ## Commands
 
-### `vitest`
+### `vp test`
 
-Start Vitest in watch mode (dev) or run mode (CI):
+Runs tests once by default (Vite+ differs from bare `vitest`, which watches in dev):
 
 ```bash
-vitest                    # Watch mode in dev, run mode in CI
-vitest foobar             # Run tests containing "foobar" in path
-vitest basic/foo.test.ts:10  # Run specific test by file and line number
+vp test                    # Run once
+vp test foobar             # Run tests containing "foobar" in path
+vp test basic/foo.test.ts:10  # Run specific test by file and line number
 ```
 
-### `vitest run`
+### `vp test run`
 
 Run tests once without watch mode:
 
 ```bash
-vitest run
-vitest run --coverage
+vp test run
+vp test run --coverage
 ```
 
-### `vitest watch`
+### `vp test watch`
 
 Explicitly start watch mode:
 
 ```bash
-vitest watch
+vp test watch
 ```
 
-### `vitest related`
+### `vp test related`
 
 Run tests that import specific files (useful with lint-staged):
 
 ```bash
-vitest related src/index.ts src/utils.ts --run
+vp test related src/index.ts src/utils.ts --run
 ```
 
-### `vitest bench`
+### `vp test bench`
 
 Run only benchmark tests:
 
 ```bash
-vitest bench
+vp test bench
 ```
 
-### `vitest list`
+### `vp test list`
 
 List all matching tests without running them:
 
 ```bash
-vitest list                    # List test names
-vitest list --json             # Output as JSON
-vitest list --filesOnly        # List only test files
+vp test list                    # List test names
+vp test list --json             # Output as JSON
+vp test list --filesOnly        # List only test files
 ```
 
-### `vitest init`
+> v5: `list` parses test files **statically** instead of running them. Pass `--no-static-parse` to run them; tune with `--static-parse-concurrency`.
 
-Initialize project setup:
+### `vpx vitest doctor` (v5)
+
+Not exposed by `vp test`. Run the suite under alternative configs and recommend faster options (e.g. a different `pool`, `isolate: false`, `fsModuleCache`, lower `maxWorkers`). Needs a passing baseline; takes several times a normal run:
 
 ```bash
-vitest init browser            # Set up browser testing
+vpx vitest doctor
+```
+
+### `vp test --list-tags`
+
+List tags defined in config without running tests:
+
+```bash
+vp test --list-tags             # Human-readable list
+vp test --list-tags=json        # JSON output
 ```
 
 ## Common Options
@@ -73,16 +84,20 @@ vitest init browser            # Set up browser testing
 ```bash
 # Configuration
 --config <path>           # Path to config file
---project <name>          # Run specific project
+--project, -p <name>      # Run specific project (v5 adds the -p shorthand)
 
 # Filtering
 --testNamePattern, -t     # Run tests matching pattern
+--tagsFilter <expr>       # Run tests by tag expression, e.g. "db && !flaky"
 --changed                 # Run tests for changed files
 --changed HEAD~1          # Tests for last commit changes
+--since-last-run         # (5.1, experimental) Tests whose loaded files changed since their last run
+--last-failed             # (5.1) Only tests that failed in the last run (from results cache)
+--dir <path>              # Limit test discovery to a directory
 
 # Reporters
---reporter <name>         # default, verbose, dot, json, html
---reporter=html --outputFile=report.html
+--reporter <name>         # default, verbose, tree, dot, json, html, junit, minimal, blob
+--reporter=json --outputFile=report.json
 
 # Coverage
 --coverage                # Enable coverage
@@ -93,11 +108,13 @@ vitest init browser            # Set up browser testing
 --shard <index>/<count>   # Split tests across machines
 --bail <n>                # Stop after n failures
 --retry <n>               # Retry failed tests n times
---sequence.shuffle        # Randomize test order
+--repeats <n>             # v5: repeat every test n times (hunt flaky tests)
+--shuffle                 # Randomize test order
+--no-file-parallelism     # Run test files one at a time
 
 # Watch mode
 --no-watch                # Disable watch mode
---standalone              # Start without running tests
+--standalone              # Start without running (v4: runs matched files if a filter is passed)
 
 # Environment
 --environment <env>       # jsdom, happy-dom, node
@@ -117,36 +134,32 @@ vitest init browser            # Set up browser testing
 ```json
 {
   "scripts": {
-    "test": "vitest",
-    "test:run": "vitest run",
-    "test:ui": "vitest --ui",
-    "coverage": "vitest run --coverage"
+    "test": "vp test",
+    "test:watch": "vp test watch",
+    "test:ui": "vp test watch --ui",
+    "coverage": "vp test run --coverage"
   }
 }
 ```
 
 ## Sharding for CI
 
-Split tests across multiple machines:
+Split tests across multiple machines. The blob reporter writes to `.vitest/blob/` by default:
 
 ```bash
 # Machine 1
-vitest run --shard=1/3 --reporter=blob
+vp test run --shard=1/3 --reporter=blob --outputFile=reports/blob-1.json
 
 # Machine 2
-vitest run --shard=2/3 --reporter=blob
+vp test run --shard=2/3 --reporter=blob --outputFile=reports/blob-2.json
 
-# Machine 3
-vitest run --shard=3/3 --reporter=blob
-
-# Merge reports
-vitest --merge-reports --reporter=junit
+# Merge all blobs into a final report
+vp test --merge-reports=reports --reporter=junit --reporter=default
 ```
 
 ## Watch Mode Keyboard Shortcuts
 
 In watch mode, press:
-
 - `a` - Run all tests
 - `f` - Run only failed tests
 - `u` - Update snapshots
@@ -160,8 +173,11 @@ In watch mode, press:
 - Use `--run` flag to ensure single run (important for lint-staged)
 - Both camelCase (`--testTimeout`) and kebab-case (`--test-timeout`) work
 - Boolean options can be negated with `--no-` prefix
+- Filter tests by tag with `--tagsFilter` (tags must be declared in config) — see [features-test-tags](features-test-tags.md)
+- `--merge-reports` and `--reporter=blob` do not work in watch mode (`--merge-reports` now handles non-sharded multi-environment runs)
+- v5: use `-p` as shorthand for `--project`; `vp test doctor` suggests faster config
 
-<!--
+<!-- 
 Source references:
 - https://vitest.dev/guide/cli.html
 -->

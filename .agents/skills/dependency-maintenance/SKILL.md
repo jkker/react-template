@@ -1,131 +1,100 @@
 ---
 name: dependency-maintenance
-description: Routine dependency maintenance for vite+ pnpm monorepo workspaces. Use when asked to update deps, run audits, fix vulnerabilities, bump packages, or perform periodic maintenance. Covers pnpm catalog protocol, workspace overrides, audit fixes, major version migrations, changelog review, and Node subpath imports.
+description: Dependency maintenance for this Vite+ / pnpm catalog repo. Use when asked to update deps, bump Vite+, fix audit vulnerabilities, migrate a major version, or troubleshoot install failures (release-age, trust-policy, build-script errors).
 ---
 
 # Dependency Maintenance
 
-Systematic methodology for routine dependency updates in a vite+ pnpm monorepo.
+Ground truth lives in `package.json` and `pnpm-workspace.yaml`. Read them first. This is a single-package repo; `pnpm-workspace.yaml` exists only for the catalog and pnpm settings.
 
-## Workflow
+## Repo rules
 
-### 1. Reconnaissance
+- **Catalog only.** Every dependency in `package.json` is `"catalog:"`. Versions live only in `pnpm-workspace.yaml#catalog`. `catalogMode: prefer` and `catalogPrune: true` are set, so removing the last `catalog:` reference deletes the catalog entry on the next install.
 
-```bash
-vpx taze -r major # what's outdated
-vp pm audit                          # What's vulnerable
-```
+  ```yaml
+  # pnpm-workspace.yaml
+  catalog:
+    '@tanstack/react-router': ^1.170.46
+  ```
 
-Check `pnpm-workspace.yaml` catalog entries — these are the SSOT for shared versions. Every workspace should reference `catalog:` for shared deps.
+  ```json
+  // package.json
+  "dependencies": { "@tanstack/react-router": "catalog:" }
+  ```
 
-### 2. Triage
+  Add new deps with `vp add [-D] <pkg> --save-catalog`. If an update writes a version into `package.json`, move it back to the catalog.
 
-Classify each outdated package:
+- **Toolchain is owned by Vite+.** Never bump these individually: `vite-plus`, `vite` (`npm:@voidzero-dev/vite-plus-core@<core>`), and `vitest`. Also keep `@vitest/browser-playwright` and `@vitest/coverage-v8` on the exact version that `vp toolchain vitest` reports. The `overrides` entries `vite@*: 'catalog:'` and `vitest@*: 'catalog:'` force transitive and peer copies onto that catalog version. Never install oxlint, oxfmt, tsdown, or standalone vitest. Import from `vite-plus` and `vite-plus/test`.
+- **Peer-pinned entries carry a comment in the catalog.** Update the comment whenever you bump either side.
+  - `oxc-transform-react` must satisfy the `@vitejs/plugin-react` peer range (6.3.0 requires `>=0.152.0 <0.157.0`). `vite.config.ts` uses `react({ compiler: true })`, which runs React Compiler through it. Check the range with `vp info @vitejs/plugin-react@<v> peerDependencies`.
+  - `arktype` must stay `^2` for `@arkenv/core`.
+- **Keep families aligned.** These groups must move together: `@tanstack/react-router` + `router-plugin` + `react-router-devtools`; `@tanstack/react-query` + `react-query-devtools`; the `@storybook/*` packages + `storybook`; `@commitlint/*`; `react`, `react-dom`, and `@types/react*`.
+- **Subpath imports.** Use `#/*` → `./src/*` (and `#storybook/*`) from `package.json#imports`. Never add tsconfig `paths` or a Vite `resolve.alias`. `components.json` aliases use `#/...`.
 
-| Type      | Risk        | Action                                                |
-| --------- | ----------- | ----------------------------------------------------- |
-| Patch     | None        | Bulk update via `vpx taze --write --install`          |
-| Minor     | Low         | Scan changelog, update                                |
-| Major     | Medium–High | Read changelog/migration guide, plan breaking changes |
-| Audit fix | Critical    | Fix immediately, even if it means override            |
-
-For major bumps, always check the changelog:
-
-```bash
-gh api repos/{owner}/{repo}/releases/latest --jq '.body' | head -80
-```
-
-### 3. pnpm Catalog Protocol
-
-The `catalog:` protocol in `pnpm-workspace.yaml` is the single source of truth for shared versions.
-
-```yaml
-# pnpm-workspace.yaml
-catalog:
-  react: ^19.2.4
-  vite: ^8.0.2
-  vitest: 4.1.1 # Pin exact for test reproducibility
-
-# In any package.json:
-'dependencies': {
-    'react': 'catalog:', # Resolves to ^19.2.4
-    'vitest': 'catalog:', # Resolves to 4.1.1
-  }
-```
-
-**Rules:**
-
-- All shared deps go in catalog — never duplicate versions across workspaces
-- Pin test tooling to exact versions (no `^`) for reproducibility
-- Use `catalog:` for `@types/*` used in multiple packages
-- Add the `updateConfig.ignoreDependencies` list in workspace yaml for deps managed elsewhere (e.g., `@types/node` pinned to a specific LTS)
-
-### 4. Audit Overrides
-
-When a vulnerability is in a transitive dependency you can't update directly:
-
-```yaml
-overrides:
-  # Target specific dependency chains
-  drizzle-orm>kysely: '>=0.28.14'
-  # Or blanket override by version range
-  kysely@<=0.28.13: '>=0.28.14'
-  # Remove unwanted optional deps
-  better-auth>@better-auth/mongo-adapter: '-'
-```
-
-**Quirk:** `parent>dep` overrides only affect direct deps, not peers. For peer deps pulled transitively, use the version-range pattern `dep@<=bad: '>=fixed'`.
-
-After overrides, verify: `pnpm ls <pkg> --depth=5` to confirm the patched version resolved.
-
-### 5. Node Subpath Imports (#)
-
-Prefer `#` subpath imports over TypeScript `paths` for intra-package references:
-
-```json
-// package.json
-{
-  "imports": {
-    "#*": ["./src/*", "./src/*.ts", "./src/*.tsx"]
-  }
-}
-```
-
-```ts
-// Before: import { cn } from '@mylib/ui/lib/utils'
-// After:  import { cn } from '#lib/utils'
-```
-
-**Quirks:**
-
-- TypeScript resolves `#` via `package.json` `imports` when `resolvePackageJsonImports: true` (default in `bundler` moduleResolution)
-- Must provide array with extension variants (`*.ts`, `*.tsx`) for TypeScript to find type declarations
-- Update `components.json` (shadcn) aliases to match: `"utils": "#lib/utils"`
-- Bulk rename: `sed -i '' "s|from '@pkg/name/|from '#|g" $(find src -name '*.tsx' -o -name '*.ts')`
-
-### 6. Verification Sequence
+## 1. Recon (read-only)
 
 ```bash
-vp i           # Should be clean, no warnings
-vp pm audit    # Must be 0 vulnerabilities
-vp check       # 0 errors
-vp test run    # Relevant tests pass
+vp outdated -r                 # --format json for scripting
+vp pm audit                    # CI gate: vp pm audit --production --level high
+vp toolchain                   # versions bundled with vite-plus
+vp why <pkg>                   # who pulls a transitive dep
+vp info <pkg>@<v>              # registry metadata: peers, time, dist-tags
 ```
 
-### 7. Documentation
+Classify each finding:
 
-Create `docs/maintenance/YYYY-MM-DD-<slug>.md` with:
+- **Patch/minor:** update and skim the changelog.
+- **Major:** follow the migration checklist below.
+- **Toolchain:** follow the Vite+ bump flow.
+- **Audit:** fix now.
 
-- Table of version changes (from → to)
-- Security fixes applied
-- Breaking changes and how they were handled
-- Pre-existing issues discovered but not fixed (with justification)
+## 2. Update regular deps
 
-## Common Gotchas
+```bash
+vp update -r                       # within declared ranges (lockfile refresh)
+vp update -r --latest <pkg> ...    # named packages across majors; never vite/vitest/vite-plus
+```
 
-- **TypeScript major bumps**: May surface latent type issues (stricter module augmentation, `@types/node` auto-discovery changes). Check `moduleResolution: "node16"` packages — they may need explicit `"types": ["node"]`.
-- **@tanstack version mismatches**: `@tanstack/*` packages across all workspaces must be on the same minor.
-- **`@vitejs/plugin-react` 6.0**: Babel integration extracted — use `@rolldown/plugin-babel` with `reactCompilerPreset()` instead of inline babel config.
-- **`@base-ui/react` renames**: Components periodically graduate from `*Preview` to stable names (e.g., `DrawerPreview` → `Drawer`).
-- **Peer dep warnings**: Add to `peerDependencyRules.allowedVersions` when upstream packages haven't updated their peer ranges for a new major.
-- **`pnpm audit` vs overrides**: Overrides take effect after `vp i` — always re-install before re-auditing.
+- Name the packages explicitly. A blanket `--latest` would also touch the toolchain and peer-pinned entries.
+- `--latest` will not move a package past an override.
+- Afterwards, review the diff with `git diff package.json pnpm-workspace.yaml pnpm-lock.yaml`.
+
+## 3. Bump Vite+
+
+```bash
+vp upgrade --check                 # global CLI version available
+vp upgrade [<version>]             # update the global vp itself
+vp migrate --no-interactive        # re-pins vite-plus, the vite alias and vitest to the global CLI's versions
+vp install
+vp toolchain vitest                # then set @vitest/browser-playwright + @vitest/coverage-v8 to that exact version
+```
+
+- `vp migrate` on an existing Vite+ project upgrades the toolchain only. Use `--full` only to redo hooks, editor, and agent setup.
+- Manual fallback: `vp info vite-plus@<v> dependencies` shows the `vite` alias and the `vitest` version. Set the catalog entries to those values, then run `vp install`.
+- Read `node_modules/vite-plus/docs/guide/upgrade-project.md`. For Vitest majors, also read `vitest-v5.md` (or its successor).
+
+## 4. Fix audit findings
+
+1. Run `vp why <pkg>` to find the chain. Prefer bumping the direct parent.
+2. If no fixed parent exists, add an override in `pnpm-workspace.yaml`, either with `vp pm audit --fix` (review what it writes) or by hand, for example `pkg@<1.2.3: '>=1.2.3'`. Prefer version-range overrides to `parent>pkg`, which does not reach peers.
+3. pnpm does not compose overlapping override ranges. Consolidate them, or an older override silently wins.
+4. Run `vp install`, then `vp pm audit` and `vp why <pkg>` to confirm the patched version resolved.
+5. Drop overrides once upstream ships the fix. `esbuild: '>=0.28.0'` is an example of one to recheck.
+
+## 5. Major-version checklist
+
+1. Read the changelog or migration guide through context7 (e.g. `/tanstack/router`, `/websites/ui_shadcn`, `/arktypeio/arktype`) or the official docs or GitHub release notes. Check for packaged agent skills with `vpx @tanstack/intent@latest list`.
+2. Check peer ranges of dependents with `vp info <dependent>@latest peerDependencies`.
+3. Bump one family per commit (`chore(deps): ...`).
+4. Run `vp install`, `vp check`, `vp test`, `vp build`, and `vpx knip`.
+5. Run CI's exact sequence: `pnpm install --frozen-lockfile`, `pnpm run build`, `pnpm run check`, `pnpm run test run --coverage`. Coverage is the only step that exercises `@vitest/coverage-v8` against the bundled vitest.
+6. For UI-affecting bumps (base-ui, shadcn, tailwind), check the UI with `playwright-cli`. Refresh vendored UI with `vpx shadcn add <name> --overwrite`.
+
+## Install gotchas
+
+- **`minimumReleaseAge: 2880` (2 days).** Supply-chain guard against freshly compromised publishes. A fresh release, even a security fix, won't install until it is about 2 days old. `vp outdated` can show a "latest" you can't have yet. Prefer waiting; use `minimumReleaseAgeExclude` only for an urgent, reviewed fix.
+- **`trustPolicy: no-downgrade`.** Install fails if a version has weaker provenance or signatures than earlier releases. Check whether the downgrade is legitimate (e.g. a maintenance branch published without provenance). If it is, add the exact `pkg@version` to `trustPolicyExclude` with a one-line comment. `trustPolicyIgnoreAfter: 43200` (30 days) skips the check for versions older than that.
+- **`strictDepBuilds: true` + `allowBuilds`.** A new dependency with install scripts fails the install. Review the script, then add `pkg: true` (or `false` to skip it) under `allowBuilds`. `vp pm approve-builds` helps.
+- `postinstall` runs `vp config && playwright install chromium`, so bumping `playwright` downloads a new browser.
+- `devEngines`: Node `^26` (onFail error) and pnpm `^12`. `packageManager` pins the exact pnpm version.
+- After cherry-picking across branches, rerun `vp install` and `pnpm install --frozen-lockfile`. A clean merge does not guarantee the lockfile matches.

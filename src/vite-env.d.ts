@@ -1,4 +1,3 @@
-/// <reference types="vite-plus/client" />
 /// <reference types="vite-plus/test/importMeta" />
 /**
  * Reset TypeScript's built-in types to a more sane default.
@@ -14,13 +13,9 @@ interface ViteTypeOptions {
   strictImportMetaEnv: unknown
 }
 
-// https://arkenv.js.org/docs/vite-plugin/arkenv-in-viteconfig
-type ImportMetaEnvAugmented = import('@arkenv/vite-plugin').ImportMetaEnvAugmented<
-  typeof import('../vite.config').Env
->
-// Augment import.meta.env with your schema
-// Only `VITE_*` prefixed variables will be included
-interface ImportMetaEnv extends ImportMetaEnvAugmented {}
+// Type client-exposed keys from the arkenv schema; raw values are strings before coercion
+type ClientEnvKey = Extract<keyof typeof import('./env').env, `VITE_${string}`>
+interface ImportMetaEnv extends Readonly<Partial<Record<ClientEnvKey, string>>> {}
 
 import 'react'
 declare module 'react' {

@@ -1,9 +1,5 @@
-'use client'
-
 import { Slider as SliderPrimitive } from '@base-ui/react/slider'
-import * as React from 'react'
-
-import { cn } from '#/lib/utils'
+import { cn } from 'cn'
 
 function Slider({
   className,
@@ -13,10 +9,11 @@ function Slider({
   max = 100,
   ...props
 }: SliderPrimitive.Root.Props) {
-  const _values = React.useMemo(
-    () => (Array.isArray(value) ? value : Array.isArray(defaultValue) ? defaultValue : [min, max]),
-    [value, defaultValue, min, max],
-  )
+  const _values = Array.isArray(value)
+    ? value
+    : Array.isArray(defaultValue)
+      ? defaultValue
+      : [min, max]
 
   return (
     <SliderPrimitive.Root

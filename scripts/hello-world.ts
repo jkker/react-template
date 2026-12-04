@@ -1,11 +1,10 @@
 /**
  * Tooling script that uses zx for CLI
  *
- * @see https://google.github.io/zx
- *
  * @remarks
  *
- * Use `node scripts/hello-world.ts` to run this script directly (node >= 24).
+ *   Use `node scripts/hello-world.ts` to run this script directly (node >= 24).
+ * @see https://google.github.io/zx
  */
 import { $ } from 'zx'
 
