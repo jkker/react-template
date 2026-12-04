@@ -24,7 +24,7 @@ Ground truth lives in `package.json` and `pnpm-workspace.yaml`. Read them first.
 
   Add new deps with `vp add [-D] <pkg> --save-catalog`. If an update writes a version into `package.json`, move it back to the catalog.
 
-- **Toolchain is owned by Vite+.** Never bump these individually: `vite-plus`, `vite` (`npm:@voidzero-dev/vite-plus-core@<core>`), and `vitest`. Also keep `@vitest/browser-playwright` and `@vitest/coverage-v8` on the exact version that `vp toolchain vitest` reports. The `overrides` entries `vite@*: 'catalog:'` and `vitest@*: 'catalog:'` force transitive and peer copies onto that catalog version. Never install oxlint, oxfmt, tsdown, or standalone vitest. Import from `vite-plus` and `vite-plus/test`.
+- **Toolchain is owned by Vite+.** Never bump these individually: `vite-plus`, `vite` (`npm:@voidzero-dev/vite-plus-core@<core>`), and `vitest`. Also keep `@vitest/browser-playwright` and `@vitest/coverage-v8` on the exact version that `vp toolchain vitest` reports. The `vite@*: 'catalog:'` override forces transitive and peer copies onto the Vite+ alias. Vitest is already pinned by Vite+; avoid a redundant blanket override, which can rewrite the catalog specifier in the lockfile. Verify `vp why vitest` resolves a single version. Never install oxlint, oxfmt, tsdown, or standalone vitest. Import from `vite-plus` and `vite-plus/test`.
 - **Peer-pinned entries carry a comment in the catalog.** Update the comment whenever you bump either side.
   - `oxc-transform-react` must satisfy the `@vitejs/plugin-react` peer range (6.3.0 requires `>=0.152.0 <0.157.0`). `vite.config.ts` uses `react({ compiler: true })`, which runs React Compiler through it. Check the range with `vp info @vitejs/plugin-react@<v> peerDependencies`.
   - `arktype` must stay `^2` for `@arkenv/core`.
@@ -87,7 +87,7 @@ vp toolchain vitest                # then set @vitest/browser-playwright + @vite
 2. Check peer ranges of dependents with `vp info <dependent>@latest peerDependencies`.
 3. Bump one family per commit (`chore(deps): ...`).
 4. Run `vp install`, `vp check`, `vp test`, `vp build`, and `vpx knip`.
-5. Run CI's exact sequence: `pnpm install --frozen-lockfile`, `pnpm run build`, `pnpm run check`, `pnpm run test run --coverage`. Coverage is the only step that exercises `@vitest/coverage-v8` against the bundled vitest.
+5. Validate with `vp install --frozen-lockfile` in a clean checkout (same installer as setup-vp), then `vp build`, `vp check`, `vp test run --coverage`. Coverage is the only step that exercises `@vitest/coverage-v8` against the bundled vitest.
 6. For UI-affecting bumps (base-ui, shadcn, tailwind), check the UI with `playwright-cli`. Refresh vendored UI with `vpx shadcn add <name> --overwrite`.
 
 ## Install gotchas

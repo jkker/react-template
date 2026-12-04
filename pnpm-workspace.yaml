@@ -95,7 +95,6 @@ trustPolicyIgnoreAfter: 43200
 overrides:
   esbuild: '>=0.28.2'
   vite@*: 'catalog:'
-  vitest@*: 'catalog:'
 
 trustPolicyExclude:
   # 1.x maintenance releases ship without provenance while 2.x RCs have it
